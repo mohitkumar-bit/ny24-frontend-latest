@@ -11,6 +11,7 @@ import {
   Modal,
   Platform,
   Share,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -74,6 +75,18 @@ export default function ProfileScreen() {
       });
     } catch {
       // Share sheet dismissed or unavailable
+    }
+  };
+
+  const handleRateUs = async () => {
+    const url =
+      Platform.OS === 'ios'
+        ? 'https://apps.apple.com/us/app/gigseva/id6810409094'
+        : 'https://play.google.com/store/apps/details?id=com.tripledots.geegseva&hl=en_IN';
+    try {
+      await Linking.openURL(url);
+    } catch {
+      // Unable to open store link
     }
   };
   const [showRemovePhotoConfirm, setShowRemovePhotoConfirm] = React.useState(false);
@@ -335,6 +348,11 @@ export default function ProfileScreen() {
               icon="share-social-outline"
               title={t('profile.menu.shareApp')}
               onPress={handleShareApp}
+            />
+            <ProfileMenuItem
+              icon="star-outline"
+              title={t('profile.menu.rateUs')}
+              onPress={handleRateUs}
             />
             <ProfileMenuItem
               icon="language-outline"

@@ -12,6 +12,11 @@ interface CustomInputProps {
   isPassword?: boolean;
   keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad';
   maxLength?: number;
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  autoComplete?: 'email' | 'name' | 'tel' | 'off';
+  textContentType?: 'emailAddress' | 'name' | 'telephoneNumber' | 'none';
+  onFocus?: () => void;
+  onBlur?: () => void;
 }
 
 export const CustomInput = ({
@@ -23,6 +28,11 @@ export const CustomInput = ({
   isPassword,
   keyboardType = 'default',
   maxLength,
+  autoCapitalize = 'none',
+  autoComplete,
+  textContentType,
+  onFocus,
+  onBlur,
 }: CustomInputProps) => {
   const [showPassword, setShowPassword] = useState(false);
 
@@ -41,8 +51,12 @@ export const CustomInput = ({
           onChangeText={onChangeText}
           secureTextEntry={isPassword && !showPassword}
           keyboardType={keyboardType}
-          autoCapitalize="none"
+          autoCapitalize={autoCapitalize}
+          autoComplete={autoComplete}
+          textContentType={textContentType}
           maxLength={maxLength}
+          onFocus={onFocus}
+          onBlur={onBlur}
         />
         {isPassword && (
           <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>

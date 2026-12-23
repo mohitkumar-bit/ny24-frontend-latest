@@ -1,5 +1,13 @@
 import React from 'react';
-import { ScrollView, Text, StyleSheet, TouchableOpacity, View } from 'react-native';
+import {
+  ScrollView,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  type NativeSyntheticEvent,
+  type NativeScrollEvent,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { usePhonetic } from '@/hooks/usePhonetic';
@@ -14,11 +22,22 @@ interface CategoryListProps {
   activeCategoryId: string;
 }
 
+const AUTO_SCROLL_SPEED_PX_PER_SEC = 36;
+const RESUME_DELAY_MS = 1500;
+
 export const CategoryList = ({ onSelectCategory, activeCategoryId }: CategoryListProps) => {
   const { t } = useTranslation();
   const phonetic = usePhonetic();
   const [categories, setCategories] = React.useState<Category[]>([]);
   const [loading, setLoading] = React.useState(true);
+
+  const scrollViewRef = React.useRef<ScrollView>(null);
+  const contentWidthRef = React.useRef(0);
+  const containerWidthRef = React.useRef(0);
+  const scrollXRef = React.useRef(0);
+  const directionRef = React.useRef<1 | -1>(1);
+  const pausedRef = React.useRef(false);
+  const resumeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -47,11 +66,86 @@ export const CategoryList = ({ onSelectCategory, activeCategoryId }: CategoryLis
     };
   }, []);
 
+  React.useEffect(() => {
+    if (loading || categories.length === 0) return;
+
+    let rafId: number | null = null;
+    let lastTime = Date.now();
+
+    const step = () => {
+      const now = Date.now();
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      const maxScroll = contentWidthRef.current - containerWidthRef.current;
+      if (!pausedRef.current && maxScroll > 4) {
+        let nextX = scrollXRef.current + directionRef.current * AUTO_SCROLL_SPEED_PX_PER_SEC * dt;
+
+        if (nextX >= maxScroll) {
+          nextX = maxScroll;
+          directionRef.current = -1;
+        } else if (nextX <= 0) {
+          nextX = 0;
+          directionRef.current = 1;
+        }
+
+        scrollXRef.current = nextX;
+        scrollViewRef.current?.scrollTo({ x: nextX, animated: false });
+      }
+
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, [loading, categories.length]);
+
+  const pauseAutoScroll = () => {
+    pausedRef.current = true;
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+  };
+
+  const scheduleResume = () => {
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = setTimeout(() => {
+      pausedRef.current = false;
+    }, RESUME_DELAY_MS);
+  };
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (pausedRef.current) {
+      scrollXRef.current = e.nativeEvent.contentOffset.x;
+    }
+  };
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    containerWidthRef.current = e.nativeEvent.layout.width;
+  };
+
+  const handleContentSizeChange = (width: number) => {
+    contentWidthRef.current = width;
+  };
+
   return (
     <ScrollView
+      ref={scrollViewRef}
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.container}
+      onLayout={handleLayout}
+      onContentSizeChange={handleContentSizeChange}
+      onScroll={handleScroll}
+      scrollEventThrottle={16}
+      onScrollBeginDrag={pauseAutoScroll}
+      onScrollEndDrag={scheduleResume}
+      onMomentumScrollEnd={scheduleResume}
     >
       {loading ? (
         [1, 2, 3, 4, 5].map((_, i) => (
@@ -64,7 +158,11 @@ export const CategoryList = ({ onSelectCategory, activeCategoryId }: CategoryLis
             styles.chip,
             activeCategoryId === item._id && styles.activeChip
           ]}
-          onPress={() => onSelectCategory(item._id)}
+          onPress={() => {
+            pauseAutoScroll();
+            onSelectCategory(item._id);
+            scheduleResume();
+          }}
         >
           <Ionicons
             name={item.icon as any}

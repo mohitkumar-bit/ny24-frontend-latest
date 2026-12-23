@@ -17,6 +17,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { workerService } from '@/services/worker.service';
 import { authService } from '@/services/auth.service';
 import { categoryService, Category } from '@/services/category.service';
@@ -33,6 +34,7 @@ import {
   preventAndroidListItemTextClip,
   preventAndroidTextClip,
 } from '@/utils/androidTextFix';
+import { consumeWorkerProfilePrompt } from '@/utils/workerProfilePrompt';
 
 const normalizeCategories = (items: Category[]): Category[] =>
   items.map((cat) => ({ ...cat, _id: normalizeSkillId(cat._id) }));
@@ -42,8 +44,9 @@ const EXPERIENCE_MAX = 2;
 const RATE_MAX = 7;
 const PINCODE_MAX = 8;
 
-const sanitizeNoNumbers = (text: string, max?: number) => {
-  const cleaned = String(text ?? '').replace(/[0-9]/g, '');
+/** Letters + spaces only (English + Devanagari). No digits or special chars. */
+const sanitizeLettersOnly = (text: string, max?: number) => {
+  const cleaned = String(text ?? '').replace(/[^a-zA-Z\u0900-\u097F\s]/g, '');
   return typeof max === 'number' ? cleaned.slice(0, max) : cleaned;
 };
 
@@ -89,6 +92,20 @@ export default function WorkerRegisterScreen() {
   const [interestedInLongDistance, setInterestedInLongDistance] = useState(false);
   const [showGenderModal, setShowGenderModal] = useState(false);
   const [formReady, setFormReady] = useState(false);
+  const [showBenefitsModal, setShowBenefitsModal] = useState(false);
+  const [fromFirstRegister, setFromFirstRegister] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    consumeWorkerProfilePrompt().then((shouldShow) => {
+      if (!active || !shouldShow) return;
+      setFromFirstRegister(true);
+      setShowBenefitsModal(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const sanitizeDescription = (text: string) => {
     // Description must be max 26 chars and cannot contain numbers.
@@ -110,7 +127,7 @@ export default function WorkerRegisterScreen() {
           const workerData = await workerService.getMyProfile();
           const profile = workerData.profile;
 
-          setTitle(sanitizeNoNumbers(profile.title || '', TITLE_MAX));
+          setTitle(sanitizeLettersOnly(profile.title || '', TITLE_MAX));
           setDescription(sanitizeDescription(profile.description || ''));
           setSelectedSkills(
             filterValidSkillIds(parseSkillIds(profile.skills), normalizedCats.map((c) => c._id)).slice(0, 1)
@@ -166,7 +183,7 @@ export default function WorkerRegisterScreen() {
   };
 
   const handleSubmit = async () => {
-    const cleanTitle = sanitizeNoNumbers(title.trim(), TITLE_MAX);
+    const cleanTitle = sanitizeLettersOnly(title.trim(), TITLE_MAX);
 
     if (!cleanTitle || !hourlyRate || selectedSkills.length === 0) {
       Alert.alert(t('common.error'), t('workerRegister.requiredFields'));
@@ -235,15 +252,80 @@ export default function WorkerRegisterScreen() {
     }
   };
 
+  const leaveToHome = () => {
+    setShowBenefitsModal(false);
+    router.replace('/(tabs)' as any);
+  };
+
+  const handleBack = () => {
+    if (fromFirstRegister) {
+      leaveToHome();
+      return;
+    }
+    router.back();
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color="#000" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{isEdit ? t('workerRegister.editTitle') : t('workerRegister.becomeWorker')}</Text>
-        <View style={{ width: 40 }} />
+        {fromFirstRegister ? (
+          <TouchableOpacity onPress={leaveToHome} hitSlop={12} accessibilityRole="button">
+            <Text style={styles.skipHeader}>{t('workerRegister.promptSkip')}</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 40 }} />
+        )}
       </View>
+
+      <Modal
+        visible={showBenefitsModal}
+        transparent
+        animationType="fade"
+        onRequestClose={leaveToHome}
+      >
+        <View style={styles.promptOverlay}>
+          <View style={styles.promptCard}>
+            <View style={styles.promptIconWrap}>
+              <Ionicons name="briefcase" size={30} color="#FF9500" />
+            </View>
+            <Text style={styles.promptTitle}>{t('workerRegister.promptTitle')}</Text>
+            <Text style={styles.promptBody}>{t('workerRegister.promptBody')}</Text>
+
+            <View style={styles.promptBenefits}>
+              <View style={styles.promptBenefitRow}>
+                <Ionicons name="checkmark-circle" size={20} color="#00A300" />
+                <Text style={styles.promptBenefitText}>{t('workerRegister.promptBenefit1')}</Text>
+              </View>
+              <View style={styles.promptBenefitRow}>
+                <Ionicons name="checkmark-circle" size={20} color="#00A300" />
+                <Text style={styles.promptBenefitText}>{t('workerRegister.promptBenefit2')}</Text>
+              </View>
+              <View style={styles.promptBenefitRow}>
+                <Ionicons name="checkmark-circle" size={20} color="#00A300" />
+                <Text style={styles.promptBenefitText}>{t('workerRegister.promptBenefit3')}</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={styles.promptOkBtn}
+              activeOpacity={0.85}
+              onPress={() => setShowBenefitsModal(false)}
+            >
+              <LinearGradient colors={['#FF9500', '#FFB347']} style={styles.promptOkGradient}>
+                <Text style={styles.promptOkText}>{t('workerRegister.promptOk')}</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={leaveToHome} hitSlop={12} style={styles.promptSkipBtn}>
+              <Text style={styles.promptSkipText}>{t('workerRegister.promptSkip')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <Text style={styles.sectionTitle}>{t('workerRegister.professionalInfo')}</Text>
@@ -252,7 +334,7 @@ export default function WorkerRegisterScreen() {
           label={t('workerRegister.professionalTitle')}
           placeholder={t('workerRegister.titlePlaceholder')}
           value={title}
-          onChangeText={(text) => setTitle(sanitizeNoNumbers(text, TITLE_MAX))}
+          onChangeText={(text) => setTitle(sanitizeLettersOnly(text, TITLE_MAX))}
           maxLength={TITLE_MAX}
         />
         <Text style={styles.charHint}>
@@ -672,5 +754,85 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#666',
     marginTop: 2,
+  },
+  skipHeader: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  promptOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 22,
+  },
+  promptCard: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: '#fff',
+    borderRadius: 22,
+    padding: 22,
+  },
+  promptIconWrap: {
+    width: 58,
+    height: 58,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 149, 0, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  promptTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#182238',
+    marginBottom: 8,
+  },
+  promptBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: '#475467',
+    marginBottom: 16,
+  },
+  promptBenefits: {
+    gap: 12,
+    marginBottom: 22,
+  },
+  promptBenefitRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  promptBenefitText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#344054',
+    fontWeight: '500',
+  },
+  promptOkBtn: {
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  promptOkGradient: {
+    paddingVertical: 14,
+    alignItems: 'center',
+    borderRadius: 14,
+  },
+  promptOkText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  promptSkipBtn: {
+    alignItems: 'center',
+    marginTop: 14,
+    paddingVertical: 6,
+  },
+  promptSkipText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#667085',
   },
 });

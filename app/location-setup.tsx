@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,7 @@ import { LocationPickerModal } from '@/components/home/LocationPickerModal';
 import { useAppLocation } from '@/contexts/AppLocationContext';
 import { locationStorage } from '@/services/locationStorage';
 import { needsLocationSetup } from '@/utils/locationNavigation';
+import { isWorkerProfilePromptPending } from '@/utils/workerProfilePrompt';
 
 type SetupPhase = 'checking' | 'detecting' | 'manual';
 
@@ -25,11 +26,12 @@ export default function LocationSetupScreen() {
   const [phase, setPhase] = useState<SetupPhase>('checking');
   const hasNavigated = useRef(false);
 
-  const goToTabs = () => {
+  const finishSetup = useCallback(async () => {
     if (hasNavigated.current) return;
     hasNavigated.current = true;
-    router.replace('/(tabs)' as any);
-  };
+    const goToWorkerPrompt = await isWorkerProfilePromptPending();
+    router.replace((goToWorkerPrompt ? '/worker-register' : '/(tabs)') as any);
+  }, [router]);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +39,7 @@ export default function LocationSetupScreen() {
     (async () => {
       const stillNeeds = await needsLocationSetup();
       if (!stillNeeds) {
-        goToTabs();
+        void finishSetup();
         return;
       }
 
@@ -50,7 +52,7 @@ export default function LocationSetupScreen() {
           const detected = await detectLocation();
           if (detected?.city?.trim()) {
             await locationStorage.markSetupComplete();
-            goToTabs();
+            void finishSetup();
             return;
           }
         }
@@ -66,12 +68,14 @@ export default function LocationSetupScreen() {
     return () => {
       cancelled = true;
     };
-  }, [detectLocation]);
+  }, [detectLocation, finishSetup]);
 
   useEffect(() => {
     if (!location?.city?.trim()) return;
-    void locationStorage.markSetupComplete().then(goToTabs);
-  }, [location?.city]);
+    void locationStorage.markSetupComplete().then(() => {
+      void finishSetup();
+    });
+  }, [location?.city, finishSetup]);
 
   return (
     <View style={styles.container}>
@@ -101,10 +105,12 @@ export default function LocationSetupScreen() {
         visible={phase === 'manual'}
         required
         isFirstTime
-        onLocationSet={goToTabs}
+        onLocationSet={() => {
+          void finishSetup();
+        }}
         onClose={() => {
           if (location?.city?.trim()) {
-            goToTabs();
+            void finishSetup();
           }
         }}
       />

@@ -27,6 +27,8 @@ import {
   preventAndroidListItemTextClip,
 } from '@/utils/androidTextFix';
 
+const CATEGORY_MAX = 2;
+
 export default function EditJobScreen() {
   const { t } = useTranslation();
   const phonetic = usePhonetic();
@@ -101,6 +103,10 @@ export default function EditJobScreen() {
   const handleUpdate = async () => {
     if (!title || selectedCategories.length === 0 || !location || !description) {
       Alert.alert(t('common.error'), t('editJob.fillRequired'));
+      return;
+    }
+    if (selectedCategories.length > CATEGORY_MAX) {
+      Alert.alert(t('common.error'), t('editJob.maxCategories', { max: CATEGORY_MAX }));
       return;
     }
 
@@ -314,9 +320,16 @@ export default function EditJobScreen() {
                     onPress={() => {
                       if (isSelected) {
                         setSelectedCategories(selectedCategories.filter(c => c._id !== item._id));
-                      } else {
-                        setSelectedCategories([...selectedCategories, item]);
+                        return;
                       }
+                      if (selectedCategories.length >= CATEGORY_MAX) {
+                        Alert.alert(
+                          t('editJob.maxCategoriesTitle'),
+                          t('editJob.maxCategories', { max: CATEGORY_MAX })
+                        );
+                        return;
+                      }
+                      setSelectedCategories([...selectedCategories, item]);
                     }}
                   >
                     <View style={styles.categoryIconContainer}>

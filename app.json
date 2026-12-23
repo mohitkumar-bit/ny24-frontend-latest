@@ -3,7 +3,7 @@
     "name": "gigseva",
     "slug": "gigseva",
     "owner": "tripledots123",
-    "version": "1.0.1",
+    "version": "2.0.3",
     "orientation": "portrait",
     "icon": "./assets/logo.png",
     "scheme": "gigseva",
@@ -30,6 +30,7 @@
         "foregroundImage": "./assets/logo.png"
       },
       "edgeToEdgeEnabled": false,
+      "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
       "intentFilters": [
         {
@@ -111,6 +112,20 @@
         }
       ],
       "expo-asset",
+      [
+        "react-native-fbsdk-next",
+        {
+          "appID": "1419261019888745",
+          "clientToken": "a231cf6714b539fda5d5f91f0eb61fe1",
+          "displayName": "gigSEVA",
+          "scheme": "fb1419261019888745",
+          "isAutoInitEnabled": true,
+          "autoLogAppEventsEnabled": true,
+          "advertiserIDCollectionEnabled": true,
+          "iosUserTrackingPermission": "This identifier will be used to measure ad performance and deliver more relevant ads."
+        }
+      ],
+      "expo-tracking-transparency",
       "./plugins/withAndroidAdjustNothing",
       "./plugins/withBlockedMediaPermissions"
     ],

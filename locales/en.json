@@ -64,9 +64,9 @@
     "verifyAndSignUp": "Verify & Sign Up",
     "resendOtp": "Resend OTP",
     "editDetails": "Edit details",
-    "noAccount": "Don't have an account?",
+    "noAccount": "New user?",
     "haveAccount": "Already have an account?",
-    "signUp": "Sign Up",
+    "signUp": "Create account here",
     "signIn": "Sign In",
     "termsAgreePrefix": "I agree to the ",
     "termsAndConditions": "Terms & Conditions",
@@ -82,7 +82,9 @@
     "userExists": "An account already exists with this number. Please sign in instead.",
     "sendOtpFailed": "Failed to send OTP",
     "enterSixDigitOtp": "Enter the 6-digit OTP",
-    "invalidOtp": "Invalid OTP"
+    "invalidOtp": "Invalid OTP",
+    "joinHint": "New user? Click this button to join gigSEVA",
+    "invalidEmail": "Enter a valid email address"
   },
   "changePassword": {
     "title": "Change Password",
@@ -197,6 +199,10 @@
       "liability": {
         "title": "5. Limitation of Liability",
         "body": "gigSEVA shall not be liable for any direct, indirect, incidental, or consequential damages resulting from the use or inability to use our services."
+      },
+      "prohibitedUse": {
+        "title": "6. Illegal & Gambling Use",
+        "body": "If you are found using the platform for any illegal or gambling use, you will be blocked. gigSEVA may immediately suspend or permanently terminate your account without notice if such misuse is detected or reasonably suspected. Prohibited uses include illegal activities or services, and gambling, betting, or any related activity."
       }
     }
   },
@@ -233,7 +239,14 @@
     "submitted": "Submitted: {{date}}",
     "readyToApprove": "Ready to approve",
     "waitingWindow": "Waiting for 24h window",
+    "phone": "Phone: {{phone}}",
+    "aadhaarDetails": "Aadhaar (DigiLocker)",
     "aadhaar": "Aadhaar: {{aadhaar}}",
+    "aadhaarName": "Name on Aadhaar: {{name}}",
+    "aadhaarDob": "DOB: {{dob}}",
+    "aadhaarGender": "Gender: {{gender}}",
+    "aadhaarCareOf": "Care of: {{careOf}}",
+    "aadhaarAddress": "Address: {{address}}",
     "approve": "Approve",
     "reject": "Reject"
   },
@@ -308,7 +321,62 @@
     "blockUser": "Block user",
     "reportUser": "Report user",
     "reportSubtitle": "Tell us what happened. An admin will review and decide if action is needed.",
-    "checkLimitFailed": "Failed to check chat limit"
+    "checkLimitFailed": "Failed to check chat limit",
+    "billTitle": "Create Bill",
+    "billHint": "Fill the invoice details, then create a preview.",
+    "billDate": "Date",
+    "billFrom": "From (Address)",
+    "billTo": "To (Address)",
+    "billJobDescription": "Job Description",
+    "billQuantity": "Quantity",
+    "billAmountRate": "Amount / Rate",
+    "billTotal": "Total",
+    "billFromPlaceholder": "Your name / address",
+    "billToPlaceholder": "Customer name / address",
+    "billJobPlaceholder": "Describe the work done",
+    "billDownloadPdf": "Download PDF",
+    "billSendInChat": "Send in chat",
+    "billSendFailed": "Could not send the bill. Please try again.",
+    "billRequired": "Please fill all bill fields",
+    "billPdfUnavailable": "PDF download is not available on this device yet. Use a production build.",
+    "billPdfFailed": "Could not create the PDF. Please try again.",
+    "billCreate": "Create Bill",
+    "billPreviewTitle": "Bill Preview",
+    "billPreviewHint": "Check the bill below, then send it in chat.",
+    "openBill": "Open bill",
+    "downloadImage": "Download",
+    "downloadImageFailed": "Could not download the image. Please try again.",
+    "billQuotaUsed": "{{used}}/{{limit}} bills used",
+    "billQuotaRemaining": "{{remaining}} of {{limit}} free bills left",
+    "billLimitReachedHint": "Free bill limit reached. Upgrade to a paid plan to generate more bills.",
+    "billLimitTitle": "Bill limit reached",
+    "billLimitMessage": "Free users can generate {{limit}} bills. Upgrade to a paid plan for unlimited bills.",
+    "billUpgradeCta": "Upgrade to continue",
+    "billEdit": "Edit details",
+    "billStepDetails": "Details",
+    "billStepPreview": "Preview",
+    "billInvoiceTitle": "Invoice",
+    "billOriginalForRecipient": "(ORIGINAL FOR RECIPIENT)",
+    "billInvoiceNo": "Invoice No. *",
+    "billFromSection": "From",
+    "billFromName": "My name",
+    "billFromNamePlaceholder": "Your name",
+    "billFromAddress": "From address",
+    "billFromAddressPlaceholder": "Your address",
+    "billToSection": "To (Buyer)",
+    "billToName": "Buyer name",
+    "billToNamePlaceholder": "Customer name",
+    "billToAddress": "Buyer address",
+    "billToAddressPlaceholder": "Customer address",
+    "billItemsSection": "Item details",
+    "billBuyer": "Buyer (Bill to)",
+    "billSiNo": "SI",
+    "billDescription": "Description of Goods",
+    "billRate": "Rate",
+    "billAmount": "Amount",
+    "billEoe": "E. & O.E.",
+    "billFor": "for",
+    "billAuthorisedSignatory": "Authorised Signatory"
   },
   "chatList": {
     "title": "Messages",
@@ -327,7 +395,10 @@
     "searchPlaceholder": "Search chats...",
     "noChatsFound": "No chats found",
     "tryDifferentKeyword": "Try a different name or message keyword",
-    "findWorkerToChat": "Find a worker to start chatting"
+    "findWorkerToChat": "Find a worker to start chatting",
+    "bill": "Bill",
+    "unknownUser": "Unknown",
+    "userUnavailable": "This chat is unavailable right now."
   },
   "callRequest": {
     "sectionTitle": "Call requests",
@@ -563,7 +634,8 @@
     "defaultTitle": "Professional",
     "locationUnavailable": "Location unavailable",
     "verified": "Verified",
-    "perHour": "/hr"
+    "perHour": "/hr",
+    "createWorkerProfile": "Create Worker Profile"
   },
   "categories": {
     "all": "All"
@@ -578,7 +650,7 @@
     "removePhoto": "Remove Photo",
     "titleLabel": "Title *",
     "titlePlaceholder": "E.g. Need plumber",
-    "charHint": "{{used}}/{{max}} · letters only, no numbers",
+    "charHint": "{{used}}/{{max}} · letters only, no numbers or symbols",
     "genderRequirement": "Gender Requirement",
     "genderAny": "Any",
     "genderMale": "Male",
@@ -587,7 +659,8 @@
     "minAgePlaceholder": "Min (Any)",
     "maxAgePlaceholder": "Max (Any)",
     "categoriesLabel": "Categories *",
-    "selectCategories": "Select Categories",
+    "selectCategories": "Select Category",
+    "maxCategoriesTitle": "Category limit",
     "priceLabel": "Price (₹) — leave blank for Free",
     "pricePlaceholder": "Enter amount",
     "locationLabel": "Location *",
@@ -616,6 +689,7 @@
       "pleaseFill": "Please fill: {{fields}}",
       "titleTooLong": "Title must be at most {{max}} characters.",
       "descriptionTooLong": "Description must be at most {{max}} characters.",
+      "maxCategories": "You can select up to {{max}} categories.",
       "noNumbers": "Title and description cannot contain numbers.",
       "minAge": "Age must be {{min}} or older.",
       "photoUploadFailed": "Could not upload the photo. Remove it or try again.",
@@ -637,7 +711,9 @@
     "descriptionLabel": "Description *",
     "descriptionPlaceholder": "Describe the job in detail...",
     "categoriesLabel": "Categories *",
-    "selectCategories": "Select Categories",
+    "selectCategories": "Select Category",
+    "maxCategoriesTitle": "Category limit",
+    "maxCategories": "You can select up to {{max}} categories.",
     "budgetLabel": "Budget (₹)",
     "locationLabel": "Location *",
     "locationPlaceholder": "Area, Street",
@@ -729,6 +805,7 @@
       "workingProfile": "Working Profile",
       "savedJobs": "Saved Jobs",
       "shareApp": "Share App",
+      "rateUs": "Rate Us",
       "aboutUs": "About Us",
       "helpSupport": "Help & Support",
       "terms": "Terms & Conditions",
@@ -811,7 +888,7 @@
     "professionalInfo": "Professional Info",
     "professionalTitle": "Professional Title *",
     "titlePlaceholder": "e.g. Expert Electrician",
-    "charHint": "{{current}}/{{max}} · letters only, no numbers",
+    "charHint": "{{current}}/{{max}} · letters only, no numbers or symbols",
     "description": "Description",
     "descriptionPlaceholder": "Enter description of experience and services...",
     "skillsCategories": "Skills / Categories *",
@@ -838,7 +915,14 @@
     "longDistanceLabel": "Interested in Long Distance Work?",
     "longDistanceHint": "Check this if you can travel far for jobs",
     "updateProfile": "Update Profile",
-    "createProfile": "Create Worker Profile"
+    "createProfile": "Create Worker Profile",
+    "promptTitle": "Create your worker profile",
+    "promptBody": "A worker profile helps you get more work on gigSEVA.",
+    "promptBenefit1": "Apply for jobs posted by others",
+    "promptBenefit2": "People nearby can find you and contact you for their work",
+    "promptBenefit3": "Show your skills, rate, and location in the Workers tab",
+    "promptOk": "Okay, create profile",
+    "promptSkip": "Skip for now"
   },
   "workerProfile": {
     "title": "Working Profile",
@@ -874,5 +958,39 @@
     "male": "Male",
     "female": "Female",
     "other": "Other"
+  },
+  "tutorial": {
+    "start": "Start tour",
+    "next": "Next",
+    "back": "Back",
+    "skip": "Skip",
+    "finish": "Get started",
+    "progress": "Step {{current}} of {{total}}",
+    "steps": {
+      "welcome": {
+        "title": "Welcome to gigSEVA!",
+        "body": "Let's take a quick tour so you know where everything is. It takes less than a minute, and you can skip it anytime."
+      },
+      "createPost": {
+        "title": "Post a job or service",
+        "body": "Tap the orange + button at the bottom right of the Home screen to post work you need done or a service you offer. Add a title, category, price, location and photos."
+      },
+      "workerProfile": {
+        "title": "Create your worker profile",
+        "body": "On your Profile, tap \"Become a Worker\" and add your skills and work area. Once your worker profile is ready, you can apply for jobs, and people who need workers can find you and contact you for their work."
+      },
+      "myAds": {
+        "title": "Your posts in My Ads",
+        "body": "All your posts are listed here. See how many posts and boosts you have left, boost a post to show it at the top, and repost it when it expires. You can open My Ads anytime from your Profile."
+      },
+      "findWorkers": {
+        "title": "Find and chat with workers",
+        "body": "In the Workers tab, search workers by skill, city or name. Open a worker's profile and tap Chat to message them, or Request Call to ask for a call."
+      },
+      "done": {
+        "title": "You're all set!",
+        "body": "Start by posting your first job or exploring work near you. Good luck!"
+      }
+    }
   }
 }

@@ -24,6 +24,7 @@ import { buildInterleavedFeed } from '@/utils/feedInterleave';
 import { ReportModal } from '@/components/ReportModal';
 import { reportPost } from '@/services/report.service';
 import { buildNearbyParams } from '@/utils/nearbyParams';
+import { logJobSearch, type JobSearchSource } from '@/utils/metaEvents';
 
 const mapBackendToPost = (job: JobPost): Post => ({
   id: job._id,
@@ -166,7 +167,7 @@ export default function HomeScreen() {
   const fetchJobs = React.useCallback(async (
     filters: any,
     query: string,
-    options?: { silent?: boolean; refresh?: boolean }
+    options?: { silent?: boolean; refresh?: boolean; searchSource?: JobSearchSource }
   ) => {
     const token = await tokenStorage.getAccessToken();
     if (!token) {
@@ -220,6 +221,18 @@ export default function HomeScreen() {
         : mappedPosts;
 
       setPosts(orderedPosts);
+
+      const activeFilterEntries = Object.entries(filters || {}).filter(
+        ([, value]) => value !== undefined && value !== null && value !== ''
+      );
+      if (options?.searchSource && (trimmedQuery || activeFilterEntries.length > 0)) {
+        logJobSearch({
+          source: options.searchSource,
+          dedupeKey: JSON.stringify([trimmedQuery.toLowerCase(), activeFilterEntries]),
+          resultCount: jobs.length,
+          hasQuery: !!trimmedQuery,
+        });
+      }
     } catch (err) {
       console.error('Error fetching jobs:', err);
     } finally {
@@ -271,12 +284,16 @@ export default function HomeScreen() {
     if (searchBlurRef.current) clearTimeout(searchBlurRef.current);
   };
 
-  const handleApplyFilters = (filters: any, query: string = '') => {
+  const handleApplyFilters = (
+    filters: any,
+    query: string = '',
+    searchSource: JobSearchSource = 'filter'
+  ) => {
     clearSearchTimers();
     setActiveFilters(filters);
     setSearchQuery(query);
     setShowSuggestions(false);
-    fetchJobs(filters, query, { silent: postsRef.current.length > 0 });
+    fetchJobs(filters, query, { silent: postsRef.current.length > 0, searchSource });
   };
 
   const handleSearchInput = (query: string) => {
@@ -298,7 +315,7 @@ export default function HomeScreen() {
   const handleSearchSubmit = (query: string = searchQueryRef.current) => {
     clearSearchTimers();
     closeSuggestions();
-    fetchJobs(activeFiltersRef.current, query, { silent: true });
+    fetchJobs(activeFiltersRef.current, query, { silent: true, searchSource: 'text' });
   };
 
   React.useEffect(() => {
@@ -313,7 +330,7 @@ export default function HomeScreen() {
     clearSearchTimers();
     Keyboard.dismiss();
     searchInputRef.current?.blur();
-    handleApplyFilters({ ...activeFiltersRef.current, category: category._id }, '');
+    handleApplyFilters({ ...activeFiltersRef.current, category: category._id }, '', 'category');
     selectingSuggestionRef.current = false;
   };
 
@@ -476,7 +493,8 @@ export default function HomeScreen() {
               onSelectCategory={(id) => {
                 handleApplyFilters(
                   { ...activeFiltersRef.current, category: id === 'all' ? undefined : id },
-                  ''
+                  '',
+                  'category'
                 );
               }}
             />

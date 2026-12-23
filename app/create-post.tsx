@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -8,11 +8,12 @@ import {
   StatusBar,
   TextInput,
   Platform,
-  KeyboardAvoidingView,
   Modal,
   FlatList,
   Image,
   Alert,
+  Keyboard,
+  type KeyboardEvent,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,6 +28,8 @@ import { categoryService, Category } from '@/services/category.service';
 import { useAppLocation } from '@/contexts/AppLocationContext';
 import { formatLocationDisplay } from '@/components/home/LocationBar';
 import { getLocationErrorMessage } from '@/services/location.service';
+import { logJobPosted } from '@/utils/metaEvents';
+import { KeyboardAvoidingView } from '@/utils/keyboardController';
 import {
   AGE_MAX_DIGITS,
   AGE_MIN,
@@ -43,9 +46,14 @@ import {
 
 const TITLE_MAX = 20;
 const DESCRIPTION_MAX = 29;
+const CATEGORY_MAX = 2;
 
 
-/** Letters/spaces/punctuation only — strip digits and enforce max length */
+/** Letters + spaces only (English + Devanagari). No digits or special chars. */
+const sanitizeLettersOnly = (text: string, max: number) =>
+  text.replace(/[^a-zA-Z\u0900-\u097F\s]/g, '').slice(0, max);
+
+/** Strip digits; keep letters/punctuation for description. */
 const sanitizeNoNumbers = (text: string, max: number) =>
   text.replace(/[0-9]/g, '').slice(0, max);
 
@@ -85,6 +93,8 @@ export default function CreatePostScreen() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [showPhotoOptions, setShowPhotoOptions] = useState(false);
   const [formError, setFormError] = useState('');
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const scrollRef = useRef<ScrollView>(null);
   const [quota, setQuota] = useState<{
     plan: 'free' | 'pro' | 'business';
     postCount: number;
@@ -96,6 +106,29 @@ export default function CreatePostScreen() {
     canPostFree: boolean;
     canFeatureFree: boolean;
   } | null>(null);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const onShow = (event: KeyboardEvent) => {
+      setKeyboardHeight(event.endCoordinates?.height || 0);
+    };
+    const onHide = () => setKeyboardHeight(0);
+    const showSub = Keyboard.addListener(showEvent, onShow);
+    const hideSub = Keyboard.addListener(hideEvent, onHide);
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const scrollLowerFieldIntoView = () => {
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        scrollRef.current?.scrollToEnd({ animated: true });
+      }, Platform.OS === 'ios' ? 80 : 140);
+    });
+  };
 
   React.useEffect(() => {
     if (formError) setFormError('');
@@ -139,7 +172,6 @@ export default function CreatePostScreen() {
     try {
       const data = await categoryService.getCategories();
       setCategories(data);
-      if (data.length > 0) setSelectedCategories([data[0]]);
     } catch (err) {
       console.error('Error fetching categories:', err);
     } finally {
@@ -185,6 +217,9 @@ export default function CreatePostScreen() {
     const missing: string[] = [];
     if (!cleanTitle) missing.push(t('createPost.fields.title'));
     if (selectedCategories.length === 0) missing.push(t('createPost.fields.category'));
+    if (selectedCategories.length > CATEGORY_MAX) {
+      return t('createPost.errors.maxCategories', { max: CATEGORY_MAX });
+    }
     if (!location.trim()) missing.push(t('createPost.fields.location'));
     if (!cleanDescription) missing.push(t('createPost.fields.description'));
     if (missing.length > 0) {
@@ -208,7 +243,7 @@ export default function CreatePostScreen() {
   const handlePublish = async (options?: { skipPhoto?: boolean }) => {
     if (loading) return;
 
-    const cleanTitle = sanitizeNoNumbers(title.trim(), TITLE_MAX);
+    const cleanTitle = sanitizeLettersOnly(title.trim(), TITLE_MAX);
     const cleanDescription = sanitizeNoNumbers(description.trim(), DESCRIPTION_MAX);
     const error = getPublishError(cleanTitle, cleanDescription);
     if (error) {
@@ -268,6 +303,10 @@ export default function CreatePostScreen() {
       }
 
       await jobService.createJob(jobBody);
+      logJobPosted({
+        categoryNames: selectedCategories.map((c) => c.name),
+        hasImages: imageUrls.length > 0,
+      });
       Alert.alert(t('common.success'), t('createPost.publishSuccess'));
       router.replace('/(tabs)');
     } catch (err: any) {
@@ -305,12 +344,21 @@ export default function CreatePostScreen() {
       </View>
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior="padding"
         style={{ flex: 1 }}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          ref={scrollRef}
+          style={{ flex: 1 }}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: keyboardHeight > 0 ? 24 : 16 },
+          ]}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
         >
           {/* Image Upload Area */}
           <TouchableOpacity
@@ -417,7 +465,7 @@ export default function CreatePostScreen() {
               label={t('createPost.titleLabel')}
               placeholder={t('createPost.titlePlaceholder')}
               value={title}
-              onChangeText={(text) => setTitle(sanitizeNoNumbers(text, TITLE_MAX))}
+              onChangeText={(text) => setTitle(sanitizeLettersOnly(text, TITLE_MAX))}
               icon="text-outline"
               maxLength={TITLE_MAX}
             />
@@ -474,7 +522,10 @@ export default function CreatePostScreen() {
               <Text style={styles.label}>{t('createPost.categoriesLabel')}</Text>
               <TouchableOpacity
                 style={styles.pickerTrigger}
-                onPress={() => setShowCategoryModal(true)}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setShowCategoryModal(true);
+                }}
               >
                 <Ionicons name="shapes-outline" size={22} color="#666" style={styles.inputIcon} />
                 <View style={styles.selectedTagsContainer}>
@@ -502,9 +553,11 @@ export default function CreatePostScreen() {
               label={t('createPost.priceLabel')}
               placeholder={t('createPost.pricePlaceholder')}
               value={price}
-              onChangeText={setPrice}
+              onChangeText={(text) => setPrice(text.replace(/\D/g, '').slice(0, 6))}
               icon="cash-outline"
               keyboardType="numeric"
+              maxLength={6}
+              onFocus={scrollLowerFieldIntoView}
             />
 
             <View style={styles.inputGroup}>
@@ -533,6 +586,7 @@ export default function CreatePostScreen() {
                   setLocation(text);
                 }}
                 icon="location-outline"
+                onFocus={scrollLowerFieldIntoView}
               />
             </View>
 
@@ -551,6 +605,7 @@ export default function CreatePostScreen() {
                   multiline
                   numberOfLines={4}
                   maxLength={DESCRIPTION_MAX}
+                  onFocus={scrollLowerFieldIntoView}
                 />
               </View>
               <Text style={styles.charHint}>
@@ -559,6 +614,35 @@ export default function CreatePostScreen() {
             </View>
           </View>
         </ScrollView>
+
+        {/* Bottom Button — sticky above keyboard */}
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: keyboardHeight > 0 ? 12 : Math.max(insets.bottom, 15) },
+          ]}
+        >
+          {formError ? (
+            <View style={styles.formErrorBox}>
+              <Ionicons name="alert-circle" size={16} color="#DC2626" />
+              <Text style={styles.formErrorText}>{formError}</Text>
+            </View>
+          ) : null}
+          <TouchableOpacity
+            style={[styles.publishBtn, loading && { opacity: 0.7 }]}
+            activeOpacity={0.8}
+            onPress={() => handlePublish()}
+            disabled={loading}
+          >
+            <Text style={styles.publishBtnText}>
+              {uploadingPhoto
+                ? t('createPost.uploadingPhoto')
+                : loading
+                  ? t('createPost.publishing')
+                  : t('createPost.publishPost')}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </KeyboardAvoidingView>
 
       {/* Category Selection Modal */}
@@ -568,8 +652,25 @@ export default function CreatePostScreen() {
         transparent={true}
         onRequestClose={closeCategoryModal}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+        >
+          <TouchableOpacity
+            style={styles.modalBackdropTap}
+            activeOpacity={1}
+            onPress={closeCategoryModal}
+          />
+          <View
+            style={[
+              styles.modalContent,
+              keyboardHeight > 0 && styles.modalContentKeyboardOpen,
+              {
+                paddingBottom: Math.max(insets.bottom, 12),
+              },
+            ]}
+          >
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{t('createPost.selectCategory')}</Text>
               <TouchableOpacity onPress={closeCategoryModal}>
@@ -599,8 +700,10 @@ export default function CreatePostScreen() {
             <FlatList
               data={filteredCategories}
               keyExtractor={(item) => item._id}
+              style={styles.modalListFlex}
               contentContainerStyle={styles.modalList}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               ListEmptyComponent={
                 <Text style={styles.categoryEmptyText}>{t('createPost.noCategoriesFound')}</Text>
               }
@@ -612,9 +715,16 @@ export default function CreatePostScreen() {
                     onPress={() => {
                       if (isSelected) {
                         setSelectedCategories(selectedCategories.filter(c => c._id !== item._id));
-                      } else {
-                        setSelectedCategories([...selectedCategories, item]);
+                        return;
                       }
+                      if (selectedCategories.length >= CATEGORY_MAX) {
+                        Alert.alert(
+                          t('createPost.maxCategoriesTitle'),
+                          t('createPost.errors.maxCategories', { max: CATEGORY_MAX })
+                        );
+                        return;
+                      }
+                      setSelectedCategories([...selectedCategories, item]);
                     }}
                   >
                     <View style={styles.categoryIconContainer}>
@@ -629,7 +739,7 @@ export default function CreatePostScreen() {
               }}
             />
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Post Limit Modal */}
@@ -662,29 +772,6 @@ export default function CreatePostScreen() {
         </View>
       </Modal>
 
-      {/* Bottom Button */}
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 15) }]}>
-        {formError ? (
-          <View style={styles.formErrorBox}>
-            <Ionicons name="alert-circle" size={16} color="#DC2626" />
-            <Text style={styles.formErrorText}>{formError}</Text>
-          </View>
-        ) : null}
-        <TouchableOpacity
-          style={[styles.publishBtn, loading && { opacity: 0.7 }]}
-          activeOpacity={0.8}
-          onPress={() => handlePublish()}
-          disabled={loading}
-        >
-          <Text style={styles.publishBtnText}>
-            {uploadingPhoto
-              ? t('createPost.uploadingPhoto')
-              : loading
-                ? t('createPost.publishing')
-                : t('createPost.publishPost')}
-          </Text>
-        </TouchableOpacity>
-      </View>
     </View>
   );
 }
@@ -994,12 +1081,23 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
   },
+  modalBackdropTap: {
+    flex: 1,
+  },
   modalContent: {
     backgroundColor: '#fff',
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     height: '70%',
+    maxHeight: '70%',
     paddingTop: 20,
+  },
+  modalContentKeyboardOpen: {
+    height: '92%',
+    maxHeight: '92%',
+  },
+  modalListFlex: {
+    flex: 1,
   },
   modalHeader: {
     flexDirection: 'row',

@@ -53,67 +53,11 @@ export const workerService = {
     const { search, ...filters } = params || {};
     const query = typeof search === 'string' ? search.trim() : '';
 
-    if (!query) {
-      const response = await api.get('/worker/search', { params: filters });
-      return response.data;
-    }
-
-    const q = query.toLowerCase();
-    let matchedCategoryIds = new Set<string>();
-
-    const requests: Promise<any[]>[] = [
-      // Broad list for client-side text/location matching
-      api
-        .get('/worker/search', { params: { ...filters } })
-        .then((r) => r.data)
-        .catch(() => []),
-    ];
-
-    if (!filters.category) {
-      try {
-        const categories = await categoryService.getCategories();
-        const matched = categories.filter((c) =>
-          c.name.toLowerCase().includes(q)
-        );
-        matchedCategoryIds = new Set(matched.map((c) => String(c._id)));
-        for (const cat of matched.slice(0, 5)) {
-          requests.push(
-            api
-              .get('/worker/search', {
-                params: { ...filters, category: cat._id },
-              })
-              .then((r) => r.data)
-              .catch(() => [])
-          );
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-
-    // Treat query as a city name as well
-    if (!filters.city) {
-      requests.push(
-        api
-          .get('/worker/search', { params: { ...filters, city: query } })
-          .then((r) => r.data)
-          .catch(() => [])
-      );
-    }
-
-    // Newer backends may support `search`
-    requests.push(
-      api
-        .get('/worker/search', { params: { ...filters, search: query } })
-        .then((r) => r.data)
-        .catch(() => [])
-    );
-
-    const lists = await Promise.all(requests);
-    const merged = mergeById(lists);
-
-    // Always filter client-side — production may ignore `search` and return everyone
-    return merged.filter((w) => workerMatchesQuery(w, q, matchedCategoryIds));
+    const response = await api.get('/worker/search', {
+      params: query ? { ...filters, search: query } : filters,
+      timeout: 30000,
+    });
+    return response.data;
   },
 
   async getMyProfile() {

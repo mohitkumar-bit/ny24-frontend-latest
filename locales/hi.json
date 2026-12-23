@@ -64,9 +64,9 @@
     "verifyAndSignUp": "वेरिफ़ाई करें और साइन अप करें",
     "resendOtp": "OTP दोबारा भेजें",
     "editDetails": "जानकारी बदलें",
-    "noAccount": "अकाउंट नहीं है?",
+    "noAccount": "नए यूज़र हैं?",
     "haveAccount": "पहले से अकाउंट है?",
-    "signUp": "साइन अप करें",
+    "signUp": "यहाँ अकाउंट बनाएँ",
     "signIn": "साइन इन करें",
     "termsAgreePrefix": "मैं इनसे सहमत हूँ: ",
     "termsAndConditions": "नियम और शर्तें",
@@ -82,7 +82,9 @@
     "userExists": "इस नंबर से पहले से एक अकाउंट मौजूद है। कृपया साइन इन करें।",
     "sendOtpFailed": "OTP भेजा नहीं जा सका",
     "enterSixDigitOtp": "6 अंकों का OTP डालें",
-    "invalidOtp": "गलत OTP"
+    "invalidOtp": "गलत OTP",
+    "joinHint": "नए यूज़र हैं? gigSEVA से जुड़ने के लिए इस बटन पर क्लिक करें",
+    "invalidEmail": "एक मान्य ईमेल पता दर्ज करें"
   },
   "changePassword": {
     "title": "पासवर्ड बदलें",
@@ -197,6 +199,10 @@
       "liability": {
         "title": "5. ज़िम्मेदारी की सीमा",
         "body": "हमारी सेवाओं के इस्तेमाल से या उनका इस्तेमाल न कर पाने से होने वाले किसी भी प्रत्यक्ष, अप्रत्यक्ष, आकस्मिक या परिणामी नुकसान के लिए gigSEVA ज़िम्मेदार नहीं होगा।"
+      },
+      "prohibitedUse": {
+        "title": "6. अवैध और जुए का इस्तेमाल",
+        "body": "अगर आप प्लेटफ़ॉर्म का इस्तेमाल किसी अवैध गतिविधि या जुए के लिए करते हुए पाए गए, तो आपको ब्लॉक कर दिया जाएगा। ऐसी गलत इस्तेमाल का पता चलने या उचित संदेह होने पर gigSEVA बिना सूचना के आपका अकाउंट तुरंत सस्पेंड या स्थायी रूप से बंद कर सकता है। प्रतिबंधित इस्तेमाल में अवैध गतिविधियाँ/सेवाएँ तथा जुआ, सट्टा या उससे जुड़ी कोई भी गतिविधि शामिल है।"
       }
     }
   },
@@ -233,7 +239,14 @@
     "submitted": "सबमिट किया: {{date}}",
     "readyToApprove": "मंज़ूरी के लिए तैयार",
     "waitingWindow": "24 घंटे पूरे होने का इंतज़ार",
+    "phone": "फ़ोन: {{phone}}",
+    "aadhaarDetails": "आधार (DigiLocker)",
     "aadhaar": "आधार: {{aadhaar}}",
+    "aadhaarName": "आधार पर नाम: {{name}}",
+    "aadhaarDob": "जन्म तिथि: {{dob}}",
+    "aadhaarGender": "लिंग: {{gender}}",
+    "aadhaarCareOf": "अभिभावक: {{careOf}}",
+    "aadhaarAddress": "पता: {{address}}",
     "approve": "मंज़ूर करें",
     "reject": "अस्वीकार करें"
   },
@@ -308,7 +321,62 @@
     "blockUser": "यूज़र को ब्लॉक करें",
     "reportUser": "यूज़र की रिपोर्ट करें",
     "reportSubtitle": "हमें बताएं क्या हुआ। एडमिन इसकी जांच करके तय करेंगे कि कार्रवाई की ज़रूरत है या नहीं।",
-    "checkLimitFailed": "चैट लिमिट चेक नहीं हो पाई"
+    "checkLimitFailed": "चैट लिमिट चेक नहीं हो पाई",
+    "billTitle": "बिल बनाएँ",
+    "billHint": "इनवॉइस की जानकारी भरें, फिर प्रीव्यू बनाएँ।",
+    "billDate": "तारीख",
+    "billFrom": "से (पता)",
+    "billTo": "को (पता)",
+    "billJobDescription": "काम का विवरण",
+    "billQuantity": "मात्रा",
+    "billAmountRate": "राशि / दर",
+    "billTotal": "कुल",
+    "billFromPlaceholder": "आपका नाम / पता",
+    "billToPlaceholder": "ग्राहक का नाम / पता",
+    "billJobPlaceholder": "किए गए काम का विवरण लिखें",
+    "billDownloadPdf": "PDF डाउनलोड करें",
+    "billSendInChat": "चैट में भेजें",
+    "billSendFailed": "बिल नहीं भेजा जा सका। कृपया फिर कोशिश करें।",
+    "billRequired": "कृपया बिल के सभी फ़ील्ड भरें",
+    "billPdfUnavailable": "इस डिवाइस पर PDF अभी उपलब्ध नहीं है। प्रोडक्शन बिल्ड इस्तेमाल करें।",
+    "billPdfFailed": "PDF नहीं बन सकी। कृपया फिर कोशिश करें।",
+    "billCreate": "बिल बनाएँ",
+    "billPreviewTitle": "बिल प्रीव्यू",
+    "billPreviewHint": "नीचे बिल देखें, फिर चैट में भेजें।",
+    "openBill": "बिल खोलें",
+    "downloadImage": "डाउनलोड",
+    "downloadImageFailed": "इमेज डाउनलोड नहीं हो सकी। कृपया फिर कोशिश करें।",
+    "billQuotaUsed": "{{used}}/{{limit}} बिल उपयोग हुए",
+    "billQuotaRemaining": "{{limit}} में से {{remaining}} मुफ़्त बिल बचे हैं",
+    "billLimitReachedHint": "मुफ़्त बिल लिमिट खत्म हो गई। और बिल बनाने के लिए पेड प्लान लें।",
+    "billLimitTitle": "बिल लिमिट पूरी हो गई",
+    "billLimitMessage": "फ़्री यूज़र {{limit}} बिल बना सकते हैं। अनलिमिटेड बिल के लिए पेड प्लान लें।",
+    "billUpgradeCta": "जारी रखने के लिए अपग्रेड करें",
+    "billEdit": "विवरण संपादित करें",
+    "billStepDetails": "विवरण",
+    "billStepPreview": "प्रीव्यू",
+    "billInvoiceTitle": "इनवॉइस",
+    "billOriginalForRecipient": "(प्राप्तकर्ता के लिए मूल)",
+    "billInvoiceNo": "इनवॉइस नं. *",
+    "billFromSection": "प्रेषक",
+    "billFromName": "मेरा नाम",
+    "billFromNamePlaceholder": "आपका नाम",
+    "billFromAddress": "प्रेषक का पता",
+    "billFromAddressPlaceholder": "आपका पता",
+    "billToSection": "प्राप्तकर्ता (खरीदार)",
+    "billToName": "खरीदार का नाम",
+    "billToNamePlaceholder": "ग्राहक का नाम",
+    "billToAddress": "खरीदार का पता",
+    "billToAddressPlaceholder": "ग्राहक का पता",
+    "billItemsSection": "आइटम विवरण",
+    "billBuyer": "खरीदार (बिल)",
+    "billSiNo": "क्र.",
+    "billDescription": "वस्तु का विवरण",
+    "billRate": "दर",
+    "billAmount": "राशि",
+    "billEoe": "E. & O.E.",
+    "billFor": "के लिए",
+    "billAuthorisedSignatory": "अधिकृत हस्ताक्षरकर्ता"
   },
   "chatList": {
     "title": "मैसेज",
@@ -327,7 +395,10 @@
     "searchPlaceholder": "चैट खोजें...",
     "noChatsFound": "कोई चैट नहीं मिली",
     "tryDifferentKeyword": "कोई दूसरा नाम या मैसेज शब्द आज़माएं",
-    "findWorkerToChat": "चैट शुरू करने के लिए कोई वर्कर खोजें"
+    "findWorkerToChat": "चैट शुरू करने के लिए कोई वर्कर खोजें",
+    "bill": "बिल",
+    "unknownUser": "अज्ञात",
+    "userUnavailable": "यह चैट अभी उपलब्ध नहीं है।"
   },
   "callRequest": {
     "sectionTitle": "कॉल रिक्वेस्ट",
@@ -563,7 +634,8 @@
     "defaultTitle": "प्रोफ़ेशनल",
     "locationUnavailable": "लोकेशन उपलब्ध नहीं",
     "verified": "वेरिफ़ाइड",
-    "perHour": "/घंटा"
+    "perHour": "/घंटा",
+    "createWorkerProfile": "वर्कर प्रोफ़ाइल बनाएँ"
   },
   "categories": {
     "all": "सभी"
@@ -578,7 +650,7 @@
     "removePhoto": "फ़ोटो हटाएं",
     "titleLabel": "टाइटल *",
     "titlePlaceholder": "जैसे: प्लंबर चाहिए",
-    "charHint": "{{used}}/{{max}} · सिर्फ़ अक्षर, नंबर नहीं",
+    "charHint": "{{used}}/{{max}} · सिर्फ़ अक्षर, नंबर या सिंबल नहीं",
     "genderRequirement": "किसकी ज़रूरत है (जेंडर)",
     "genderAny": "कोई भी",
     "genderMale": "पुरुष",
@@ -588,6 +660,7 @@
     "maxAgePlaceholder": "अधिकतम (कोई भी)",
     "categoriesLabel": "कैटेगरी *",
     "selectCategories": "कैटेगरी चुनें",
+    "maxCategoriesTitle": "कैटेगरी सीमा",
     "priceLabel": "कीमत (₹) — फ़्री के लिए खाली छोड़ें",
     "pricePlaceholder": "रकम डालें",
     "locationLabel": "लोकेशन *",
@@ -616,6 +689,7 @@
       "pleaseFill": "कृपया भरें: {{fields}}",
       "titleTooLong": "टाइटल ज़्यादा से ज़्यादा {{max}} अक्षर का हो सकता है।",
       "descriptionTooLong": "विवरण ज़्यादा से ज़्यादा {{max}} अक्षर का हो सकता है।",
+      "maxCategories": "आप ज़्यादा से ज़्यादा {{max}} कैटेगरी चुन सकते हैं।",
       "noNumbers": "टाइटल और विवरण में नंबर नहीं हो सकते।",
       "minAge": "उम्र {{min}} साल या उससे ज़्यादा होनी चाहिए।",
       "photoUploadFailed": "फ़ोटो अपलोड नहीं हो सकी। इसे हटाएं या फिर से कोशिश करें।",
@@ -638,6 +712,8 @@
     "descriptionPlaceholder": "काम के बारे में विस्तार से बताएं...",
     "categoriesLabel": "कैटेगरी *",
     "selectCategories": "कैटेगरी चुनें",
+    "maxCategoriesTitle": "कैटेगरी सीमा",
+    "maxCategories": "आप ज़्यादा से ज़्यादा {{max}} कैटेगरी चुन सकते हैं।",
     "budgetLabel": "बजट (₹)",
     "locationLabel": "लोकेशन *",
     "locationPlaceholder": "इलाका, गली",
@@ -729,6 +805,7 @@
       "workingProfile": "वर्किंग प्रोफ़ाइल",
       "savedJobs": "सेव की गई जॉब्स",
       "shareApp": "ऐप शेयर करें",
+      "rateUs": "हमें रेट करें",
       "aboutUs": "हमारे बारे में",
       "helpSupport": "मदद और सपोर्ट",
       "terms": "नियम और शर्तें",
@@ -811,7 +888,7 @@
     "professionalInfo": "प्रोफ़ेशनल जानकारी",
     "professionalTitle": "प्रोफ़ेशनल टाइटल *",
     "titlePlaceholder": "जैसे: एक्सपर्ट इलेक्ट्रीशियन",
-    "charHint": "{{current}}/{{max}} · सिर्फ़ अक्षर, नंबर नहीं",
+    "charHint": "{{current}}/{{max}} · सिर्फ़ अक्षर, नंबर या सिंबल नहीं",
     "description": "विवरण",
     "descriptionPlaceholder": "अपने अनुभव और सेवाओं के बारे में लिखें...",
     "skillsCategories": "स्किल / कैटेगरी *",
@@ -838,7 +915,14 @@
     "longDistanceLabel": "क्या आप दूर जाकर काम करना चाहते हैं?",
     "longDistanceHint": "अगर आप काम के लिए दूर जा सकते हैं तो इसे चुनें",
     "updateProfile": "प्रोफ़ाइल अपडेट करें",
-    "createProfile": "वर्कर प्रोफ़ाइल बनाएं"
+    "createProfile": "वर्कर प्रोफ़ाइल बनाएं",
+    "promptTitle": "अपनी वर्कर प्रोफ़ाइल बनाएँ",
+    "promptBody": "वर्कर प्रोफ़ाइल से gigSEVA पर आपको ज़्यादा काम मिल सकता है।",
+    "promptBenefit1": "दूसरों द्वारा पोस्ट की गई नौकरियों के लिए आवेदन करें",
+    "promptBenefit2": "आस-पास के लोग आपको ढूँढ सकते हैं और अपने काम के लिए संपर्क कर सकते हैं",
+    "promptBenefit3": "वर्कर्स टैब में अपने कौशल, दर और स्थान दिखाएँ",
+    "promptOk": "ठीक है, प्रोफ़ाइल बनाएँ",
+    "promptSkip": "अभी छोड़ें"
   },
   "workerProfile": {
     "title": "वर्किंग प्रोफ़ाइल",
@@ -874,5 +958,39 @@
     "male": "पुरुष",
     "female": "महिला",
     "other": "अन्य"
+  },
+  "tutorial": {
+    "start": "टूर शुरू करें",
+    "next": "आगे",
+    "back": "पीछे",
+    "skip": "छोड़ें",
+    "finish": "शुरू करें",
+    "progress": "चरण {{current}} / {{total}}",
+    "steps": {
+      "welcome": {
+        "title": "gigSEVA में आपका स्वागत है!",
+        "body": "आइए एक छोटा टूर करें ताकि आपको पता रहे कि सब कुछ कहाँ है। इसमें एक मिनट से भी कम लगेगा, और आप इसे कभी भी छोड़ सकते हैं।"
+      },
+      "createPost": {
+        "title": "काम या सेवा पोस्ट करें",
+        "body": "होम स्क्रीन पर नीचे दाईं ओर नारंगी + बटन दबाएँ और जो काम करवाना है या जो सेवा आप देते हैं उसे पोस्ट करें। शीर्षक, श्रेणी, कीमत, स्थान और फ़ोटो जोड़ें।"
+      },
+      "workerProfile": {
+        "title": "अपनी वर्कर प्रोफ़ाइल बनाएँ",
+        "body": "प्रोफ़ाइल में \"वर्कर बनें\" दबाएँ और अपने कौशल व काम का क्षेत्र जोड़ें। वर्कर प्रोफ़ाइल बनने के बाद आप नौकरियों के लिए आवेदन कर सकते हैं, और जिन्हें वर्कर चाहिए वे आपको ढूँढकर अपने काम के लिए संपर्क कर सकते हैं।"
+      },
+      "myAds": {
+        "title": "मेरे विज्ञापन में आपकी पोस्ट",
+        "body": "आपकी सभी पोस्ट यहाँ दिखती हैं। देखें कि कितनी पोस्ट और बूस्ट बाकी हैं, पोस्ट को सबसे ऊपर दिखाने के लिए बूस्ट करें, और समय खत्म होने पर उसे दोबारा पोस्ट करें। आप इसे कभी भी प्रोफ़ाइल से खोल सकते हैं।"
+      },
+      "findWorkers": {
+        "title": "वर्कर ढूँढें और चैट करें",
+        "body": "वर्कर्स टैब में कौशल, शहर या नाम से वर्कर खोजें। वर्कर की प्रोफ़ाइल खोलें और मैसेज करने के लिए चैट दबाएँ, या कॉल के लिए \"कॉल रिक्वेस्ट करें\" दबाएँ।"
+      },
+      "done": {
+        "title": "आप तैयार हैं!",
+        "body": "अपनी पहली पोस्ट डालें या अपने आस-पास का काम देखें। शुभकामनाएँ!"
+      }
+    }
   }
 }

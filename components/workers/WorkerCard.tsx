@@ -15,7 +15,6 @@ export interface Worker {
   user: { _id: string; name: string; profilePicture?: string | null; isVerified?: boolean };
   availability?: boolean;
   distanceKm?: number | null;
-  isFeatured?: boolean;
 }
 
 interface WorkerCardProps {

@@ -22,6 +22,7 @@ import { reportPost } from '@/services/report.service';
 import { useTranslation } from 'react-i18next';
 import { usePhonetic } from '@/hooks/usePhonetic';
 import { getBoostDaysIfStartedNow, getPostExpiresAt } from '@/utils/formatTime';
+import { logJobApplication } from '@/utils/metaEvents';
 
 export default function DetailScreen() {
   const { t } = useTranslation();
@@ -95,6 +96,10 @@ export default function DetailScreen() {
     setApplying(true);
     try {
       await applicationService.apply(id as string, 'I am interested in this job.');
+      const firstCategory = job?.categories?.[0] as { name?: string } | string | undefined;
+      logJobApplication({
+        categoryName: typeof firstCategory === 'object' ? firstCategory?.name : undefined,
+      });
       alert(t('jobDetails.applicationSubmitted'));
     } catch (err: any) {
       alert(err.response?.data?.message || t('jobDetails.applyFailed'));

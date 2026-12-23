@@ -30,9 +30,11 @@ import {
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AppLocationProvider } from '@/contexts/AppLocationContext';
+import { OnboardingTutorial } from '@/components/OnboardingTutorial';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { loadStoredLanguage } from '@/i18n';
 import { blockScreenCapture } from '@/utils/screenCapture';
+import { initMetaEventsAsync } from '@/utils/metaEvents';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 blockScreenCapture().catch(() => {});
@@ -62,6 +64,10 @@ export default function RootLayout() {
 
   useEffect(() => {
     loadStoredLanguage().finally(() => setLanguageReady(true));
+  }, []);
+
+  useEffect(() => {
+    void initMetaEventsAsync();
   }, []);
 
   useEffect(() => {
@@ -118,6 +124,7 @@ export default function RootLayout() {
               <Stack.Screen name="admin-verification" options={{ headerShown: false }} />
               <Stack.Screen name="language" options={{ headerShown: false }} />
             </Stack>
+            <OnboardingTutorial />
             <StatusBar style="auto" />
           </AppLocationProvider>
         </ThemeProvider>

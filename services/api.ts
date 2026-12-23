@@ -4,9 +4,9 @@ import { tokenStorage } from './tokenStorage';
 import { forceLogout, shouldSkipTokenRefresh } from './authSession';
 import i18n from '@/i18n';
 
-export const BASE_URL = __DEV__
-  ? 'http://localhost:4000/api'
-  : 'https://api.gigseva.com/api';
+export const BASE_URL =  'https://api.gigseva.com/api';
+// export const BASE_URL =  'http://localhost:4000/api';
+
 
 export function getPlayableVideoUrl(jobId: string) {
   return `${BASE_URL}/job/${jobId}/video-stream`;
@@ -54,13 +54,28 @@ export async function refreshAccessToken(): Promise<string> {
   return refreshInFlight;
 }
 
+function cleanErrorMessage(raw: string) {
+  const text = String(raw || '').trim();
+  if (!text) return i18n.t('media.uploadFailed');
+
+  // Express/multer HTML error pages — pull the real message out.
+  const pre = text.match(/<pre>(?:Error:\s*)?([\s\S]*?)<\/pre>/i);
+  if (pre?.[1]) {
+    return pre[1].split('\n')[0].trim().slice(0, 180);
+  }
+  if (text.startsWith('<!DOCTYPE') || text.startsWith('<html')) {
+    return i18n.t('media.uploadFailed');
+  }
+  return text.slice(0, 180);
+}
+
 async function parseFetchJson(response: Response) {
   const text = await response.text();
   if (!text) return null;
   try {
     return JSON.parse(text);
   } catch {
-    return { message: text };
+    return { message: cleanErrorMessage(text) };
   }
 }
 

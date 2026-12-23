@@ -4,8 +4,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { usePhonetic } from '@/hooks/usePhonetic';
 import { workerService } from '@/services/worker.service';
+import { authService } from '@/services/auth.service';
 import { CategoryList } from '@/components/home/CategoryList';
 import { WorkerCard, Worker } from '@/components/workers/WorkerCard';
 import { Skeleton } from '@/components/Skeleton';
@@ -19,8 +22,27 @@ import { buildNearbyParams } from '@/utils/nearbyParams';
 
 const WorkersScreen = () => {
   const { t } = useTranslation();
+  const router = useRouter();
   const phonetic = usePhonetic();
   const { location } = useAppLocation();
+  const [showCreateWorkerProfile, setShowCreateWorkerProfile] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      authService
+        .getProfile()
+        .then((profile: any) => {
+          if (active) setShowCreateWorkerProfile(!!profile && !profile.isWorker);
+        })
+        .catch(() => {
+          if (active) setShowCreateWorkerProfile(false);
+        });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -40,9 +62,6 @@ const WorkersScreen = () => {
   const [activeFilters, setActiveFilters] = useState<any>({});
   activeFiltersRef.current = activeFilters;
   searchQueryRef.current = searchQuery;
-
-  const featuredWorkers = workers.filter((w) => (w as any).isFeatured);
-  const organicWorkers = workers.filter((w) => !(w as any).isFeatured);
 
   const clearSearchTimers = () => {
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
@@ -159,20 +178,6 @@ const WorkersScreen = () => {
           </Text>
         </View>
 
-        {featuredWorkers.length > 0 && (
-          <View style={styles.featuredSection}>
-            <Text style={styles.featuredTitle}>{t('workers.featured')}</Text>
-            {featuredWorkers.slice(0, 3).map((w) => (
-              <WorkerCard key={w._id} worker={w} />
-            ))}
-          </View>
-        )}
-
-        {featuredWorkers.length > 0 && <View style={styles.featuredDivider} />}
-
-        {featuredWorkers.length > 0 && organicWorkers.length > 0 && (
-          <Text style={styles.allTitle}>{t('workers.all')}</Text>
-        )}
       </View>
     );
   };
@@ -286,7 +291,7 @@ const WorkersScreen = () => {
         ) : null}
 
         <FlatList
-          data={loading ? ([1, 2, 3, 4] as any) : organicWorkers}
+          data={loading ? ([1, 2, 3, 4] as any) : workers}
           scrollEnabled={!showSuggestions}
           keyExtractor={(item, index) => (loading ? `skeleton-${index}` : (item as Worker)._id)}
           renderItem={({ item }) => loading ? (
@@ -309,6 +314,7 @@ const WorkersScreen = () => {
           ListHeaderComponent={renderListHeader}
           contentContainerStyle={[
             styles.listContent,
+            showCreateWorkerProfile && styles.listContentWithCta,
             !loading && workers.length === 0 && styles.emptyListContent,
           ]}
           showsVerticalScrollIndicator={false}
@@ -332,6 +338,26 @@ const WorkersScreen = () => {
             ) : null
           }
         />
+
+        {showCreateWorkerProfile && (
+          <TouchableOpacity
+            style={styles.createWorkerBtn}
+            activeOpacity={0.85}
+            onPress={() => router.push('/worker-register' as any)}
+            accessibilityRole="button"
+          >
+            <LinearGradient
+              colors={['#FF9500', '#FFB800']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.createWorkerGradient}
+            >
+              <Ionicons name="briefcase" size={20} color="#fff" />
+              <Text style={styles.createWorkerText}>{t('workers.createWorkerProfile')}</Text>
+              <Ionicons name="arrow-forward" size={18} color="#fff" />
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
       </SafeAreaView>
 
       <FilterModal
@@ -389,6 +415,35 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 24,
+  },
+  listContentWithCta: {
+    paddingBottom: 96,
+  },
+  createWorkerBtn: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    bottom: 16,
+    borderRadius: 16,
+    backgroundColor: '#FF9500',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 5,
+  },
+  createWorkerGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    height: 54,
+    borderRadius: 16,
+  },
+  createWorkerText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#fff',
   },
   emptyListContent: {
     flexGrow: 1,
@@ -468,32 +523,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     fontWeight: '500',
-  },
-  featuredSection: {
-    paddingTop: 10,
-    paddingBottom: 6,
-  },
-  featuredDivider: {
-    height: 1,
-    backgroundColor: '#F0F0F0',
-    marginHorizontal: 16,
-    marginTop: 6,
-    marginBottom: 2,
-  },
-  featuredTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FF9500',
-    marginBottom: 10,
-    marginLeft: 16,
-  },
-  allTitle: {
-    marginTop: 10,
-    marginLeft: 16,
-    marginBottom: 10,
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FF9500',
   },
   filterBtn: {
     flexDirection: 'row',

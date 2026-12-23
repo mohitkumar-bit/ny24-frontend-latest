@@ -8,9 +8,13 @@ import { CustomInput } from '@/components/CustomInput';
 import { CustomButton } from '@/components/CustomButton';
 import { authService } from '@/services/auth.service';
 import { getPostAuthRoute } from '@/utils/locationNavigation';
+import { logCompletedRegistration } from '@/utils/metaEvents';
+import { markOnboardingTutorialPending } from '@/utils/onboardingTutorial';
+import { markWorkerProfilePromptPending } from '@/utils/workerProfilePrompt';
 import { useTranslation } from 'react-i18next';
 
 const NAME_MAX = 25;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignupPage() {
   const { t } = useTranslation();
@@ -24,6 +28,15 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
+  const handleNameChange = (text: string) => {
+    // Letters and spaces only (English + Devanagari for Hindi names)
+    setName(text.replace(/[^a-zA-Z\u0900-\u097F\s]/g, '').slice(0, NAME_MAX));
+  };
+
+  const handleEmailChange = (text: string) => {
+    setEmail(text.replace(/\s/g, '').toLowerCase());
+  };
+
   const handlePhoneChange = (text: string) => {
     setPhone(text.replace(/\D/g, '').slice(0, 10));
   };
@@ -31,6 +44,10 @@ export default function SignupPage() {
   const handleSendOtp = async () => {
     if (!name.trim() || !email.trim() || !phone.trim()) {
       setError(t('auth.allFieldsRequired'));
+      return;
+    }
+    if (!EMAIL_REGEX.test(email.trim())) {
+      setError(t('auth.invalidEmail'));
       return;
     }
     if (phone.length !== 10) {
@@ -70,6 +87,10 @@ export default function SignupPage() {
       setError(t('auth.allFieldsRequired'));
       return;
     }
+    if (!EMAIL_REGEX.test(email.trim())) {
+      setError(t('auth.invalidEmail'));
+      return;
+    }
     if (otp.length !== 6) {
       setError(t('auth.enterSixDigitOtp'));
       return;
@@ -84,7 +105,12 @@ export default function SignupPage() {
         name: name.trim(),
         email: email.trim().toLowerCase(),
       });
-      const nextRoute = await getPostAuthRoute(user);
+      logCompletedRegistration();
+      await markOnboardingTutorialPending();
+      await markWorkerProfilePromptPending();
+      const postAuth = await getPostAuthRoute(user);
+      // After language (and location if needed), land on worker profile creation.
+      const nextRoute = postAuth === '/location-setup' ? '/location-setup' : '/worker-register';
       router.replace({ pathname: '/language', params: { onboarding: '1', next: nextRoute } } as any);
     } catch (err: any) {
       const code = err.response?.data?.code;
@@ -126,17 +152,22 @@ export default function SignupPage() {
                     label={t('auth.fullName')}
                     placeholder="Rahul Sharma"
                     value={name}
-                    onChangeText={setName}
+                    onChangeText={handleNameChange}
                     maxLength={NAME_MAX}
                     icon="person-outline"
+                    autoCapitalize="words"
+                    autoComplete="name"
+                    textContentType="name"
                   />
                   <CustomInput
                     label={t('auth.email')}
                     placeholder="rahul.sharma@gmail.com"
                     value={email}
-                    onChangeText={setEmail}
+                    onChangeText={handleEmailChange}
                     icon="mail-outline"
                     keyboardType="email-address"
+                    autoComplete="email"
+                    textContentType="emailAddress"
                   />
                   <CustomInput
                     label={t('auth.phoneNumber')}

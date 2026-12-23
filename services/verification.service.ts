@@ -14,6 +14,14 @@ export interface VerificationInfo {
   eligible?: boolean;
 }
 
+export type DigilockerStage =
+  | 'AWAITING_CONSENT'
+  | 'PENDING_ADMIN'
+  | 'EXPIRED'
+  | 'FAILED'
+  | 'UNKNOWN'
+  | string;
+
 export const verificationService = {
   async getStatus() {
     const response = await api.get('/verification/status');
@@ -29,24 +37,48 @@ export const verificationService = {
     };
   },
 
-  async sendAadhaarOtp(aadhaarNumber: string) {
-    const response = await api.post('/verification/aadhaar/send-otp', {
-      aadhaar_number: aadhaarNumber,
+  async startDigilocker(options?: {
+    aadhaarNumber?: string;
+    mobileNumber?: string;
+    redirectUrl?: string;
+  }) {
+    const response = await api.post('/verification/aadhaar/start', {
+      aadhaar_number: options?.aadhaarNumber,
+      mobile_number: options?.mobileNumber,
+      redirect_url: options?.redirectUrl,
     });
     return response.data as {
       success: boolean;
       message: string;
-      maskedAadhaar?: string;
+      verificationId: string;
+      authorizeUrl: string;
       expiresAt?: string;
+      userFlow?: string;
     };
   },
 
-  async verifyAadhaarAndSubmit(aadhaarNumber: string, otp: string) {
-    const response = await api.post('/verification/aadhaar/verify', {
-      aadhaar_number: aadhaarNumber,
-      otp,
+  async completeDigilocker(verificationId?: string) {
+    const response = await api.post('/verification/aadhaar/complete', {
+      verification_id: verificationId,
     });
-    return response.data;
+    return response.data as {
+      success: boolean;
+      stage: DigilockerStage;
+      message: string;
+      verification?: VerificationInfo;
+      authorizeUrl?: string;
+      verificationId?: string;
+    };
+  },
+
+  /** @deprecated Use startDigilocker */
+  async sendAadhaarOtp(aadhaarNumber: string) {
+    return this.startDigilocker({ aadhaarNumber });
+  },
+
+  /** @deprecated Use completeDigilocker */
+  async verifyAadhaarAndSubmit(_aadhaarNumber: string, _otp: string) {
+    return this.completeDigilocker();
   },
 };
 

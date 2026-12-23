@@ -66,6 +66,13 @@ export default function TermsScreen() {
             </Text>
           </View>
 
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('terms.sections.prohibitedUse.title')}</Text>
+            <Text style={styles.text}>
+              {t('terms.sections.prohibitedUse.body')}
+            </Text>
+          </View>
+
           <View style={styles.footer}>
             <Text style={styles.footerText}>{t('terms.footer')}</Text>
           </View>

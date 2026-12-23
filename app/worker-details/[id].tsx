@@ -20,6 +20,7 @@ import { ReportOptionsMenu } from '@/components/ReportOptionsMenu';
 import { reportWorkerProfile } from '@/services/report.service';
 import { useTranslation } from 'react-i18next';
 import { usePhonetic } from '@/hooks/usePhonetic';
+import { logWorkerProfileViewed } from '@/utils/metaEvents';
 
 export default function WorkerDetailsScreen() {
   const { t } = useTranslation();
@@ -34,6 +35,7 @@ export default function WorkerDetailsScreen() {
   const [showReportModal, setShowReportModal] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
   const [blockedByMe, setBlockedByMe] = useState(false);
+  const loggedViewForIdRef = React.useRef<string | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -51,6 +53,16 @@ export default function WorkerDetailsScreen() {
       
       if (workerData) {
         setWorker(workerData);
+        const viewerId = userData ? String(userData.id || userData._id || '') : '';
+        const ownerId = String(workerData.user?._id || workerData.user || '');
+        const isOwnProfile = !!viewerId && viewerId === ownerId;
+        if (!isOwnProfile && loggedViewForIdRef.current !== String(id)) {
+          loggedViewForIdRef.current = String(id);
+          const firstSkill = Array.isArray(workerData.skills) ? workerData.skills[0] : undefined;
+          logWorkerProfileViewed({
+            categoryName: typeof firstSkill === 'object' ? firstSkill?.name : undefined,
+          });
+        }
       } else {
         Alert.alert(t('common.error'), t('workerDetails.notFound'));
       }

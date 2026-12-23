@@ -160,10 +160,15 @@ export default function LoginPage() {
               )}
 
               <View style={styles.footer}>
-                <Text style={styles.footerText}>{t('auth.noAccount')} </Text>
-                <TouchableOpacity onPress={() => router.push('/auth/signup' as any)}>
+                <Text style={styles.newUserText}>{t('auth.noAccount')}</Text>
+                <TouchableOpacity
+                  style={styles.signUpBtn}
+                  activeOpacity={0.85}
+                  onPress={() => router.push('/auth/signup' as any)}
+                >
                   <Text style={styles.signUpText}>{t('auth.signUp')}</Text>
                 </TouchableOpacity>
+                <Text style={styles.joinHint}>{t('auth.joinHint')}</Text>
               </View>
             </View>
           </ScrollView>
@@ -222,19 +227,44 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 40,
+    alignItems: 'center',
+    marginTop: 32,
     marginBottom: 10,
+    gap: 12,
   },
   footerText: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#1E293B',
+  },
+  newUserText: {
+    fontSize: 15,
+    color: '#1E293B',
+    fontWeight: '700',
+  },
+  signUpBtn: {
+    backgroundColor: '#00A300',
+    paddingVertical: 14,
+    paddingHorizontal: 28,
+    borderRadius: 14,
+    width: '100%',
+    alignItems: 'center',
+    shadowColor: '#00A300',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
   },
   signUpText: {
     fontSize: 16,
-    color: '#FF8C00',
-    fontWeight: 'bold',
+    color: '#fff',
+    fontWeight: '700',
+  },
+  joinHint: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 18,
+    paddingHorizontal: 8,
   },
   errorText: {
     color: '#EF4444',

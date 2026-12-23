@@ -32,6 +32,12 @@ const sanitizeNoNumbers = (text: string, max?: number) => {
   return typeof max === 'number' ? cleaned.slice(0, max) : cleaned;
 };
 
+/** Letters + spaces only (English + Devanagari). No digits or special chars. */
+const sanitizeLettersOnly = (text: string, max?: number) => {
+  const cleaned = String(text ?? '').replace(/[^a-zA-Z\u0900-\u097F\s]/g, '');
+  return typeof max === 'number' ? cleaned.slice(0, max) : cleaned;
+};
+
 export default function EditProfileScreen() {
   const router = useRouter();
   const { t } = useTranslation();
@@ -63,7 +69,7 @@ export default function EditProfileScreen() {
   const fetchProfile = async () => {
     try {
       const user = await authService.getProfile();
-      setName(sanitizeNoNumbers(user.name || '', NAME_MAX));
+      setName(sanitizeLettersOnly(user.name || '', NAME_MAX));
       setEmail(user.email);
       setPhone(user.phone || '');
       setBio(sanitizeNoNumbers(user.bio || '', BIO_MAX));
@@ -177,7 +183,7 @@ export default function EditProfileScreen() {
     setSaving(true);
     setError(null);
     try {
-      const cleanName = sanitizeNoNumbers(name.trim(), NAME_MAX);
+      const cleanName = sanitizeLettersOnly(name.trim(), NAME_MAX);
       const cleanArea = sanitizeNoNumbers(area.trim());
       const cleanCity = sanitizeNoNumbers(city.trim());
       const cleanState = sanitizeNoNumbers(stateName.trim());
@@ -284,7 +290,7 @@ export default function EditProfileScreen() {
                 <TextInput
                   style={styles.input}
                   value={name}
-                  onChangeText={(text) => setName(sanitizeNoNumbers(text, NAME_MAX))}
+                  onChangeText={(text) => setName(sanitizeLettersOnly(text, NAME_MAX))}
                   maxLength={NAME_MAX}
                   placeholder={t('editProfile.fullName')}
                   placeholderTextColor={PLACEHOLDER_COLOR}

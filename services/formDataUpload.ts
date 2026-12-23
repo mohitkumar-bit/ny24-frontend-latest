@@ -32,15 +32,24 @@ export async function appendChatMediaToFormData(
   if (Platform.OS === 'web') {
     const response = await fetch(uri);
     const blob = await response.blob();
+    // Always prefer the caller mime (bills must be image/png for production).
     const type =
-      blob.type && blob.type !== 'application/octet-stream' ? blob.type : mimeType;
-    formData.append('media', new File([blob], filename, { type }));
+      mimeType && mimeType !== 'application/octet-stream'
+        ? mimeType
+        : blob.type && blob.type !== 'application/octet-stream'
+          ? blob.type
+          : 'image/jpeg';
+    try {
+      formData.append('media', new File([blob], filename, { type }));
+    } catch {
+      formData.append('media', blob, filename);
+    }
     return;
   }
 
   formData.append('media', {
     uri,
-    type: mimeType,
+    type: mimeType || 'image/jpeg',
     name: filename,
   } as any);
 }

@@ -31,15 +31,15 @@ import i18n from '@/i18n';
 
 interface Chat {
   _id: string;
-  otherUser: {
+  otherUser?: {
     _id: string;
-    name: string;
+    name?: string;
     profilePicture?: string | null;
-  };
+  } | null;
   lastMessage?: {
     text: string;
     createdAt: string;
-    messageType?: 'text' | 'call_request' | 'image' | 'audio' | 'location';
+    messageType?: 'text' | 'call_request' | 'image' | 'audio' | 'location' | 'file';
   };
   lastMessageAt?: string;
   unreadCount?: number;
@@ -63,6 +63,7 @@ const getLastMessagePreview = (chat: Chat) => {
   if (msg.messageType === 'audio') return msg.text?.trim() || i18n.t('chatList.voiceMessage');
   if (msg.messageType === 'call_request') return i18n.t('chatList.callRequest');
   if (msg.messageType === 'location') return `📍 ${i18n.t('chatList.location')}`;
+  if (msg.messageType === 'file') return msg.text?.trim() || `📄 ${i18n.t('chatList.bill')}`;
   return msg.text || i18n.t('chatList.noMessagesYet');
 };
 
@@ -82,9 +83,12 @@ const ChatItem = ({
   const router = useRouter();
   const [menuVisible, setMenuVisible] = useState(false);
   const [upgradeModalVisible, setUpgradeModalVisible] = useState(false);
-  const avatarLetter = chat.otherUser.name.charAt(0).toUpperCase();
-  const displayName = phonetic(chat.otherUser.name);
-  const avatarUrl = chat.otherUser.profilePicture || null;
+  const otherUser = chat.otherUser;
+  const otherUserName = (otherUser?.name || '').trim() || t('chatList.unknownUser', { defaultValue: 'Unknown' });
+  const otherUserId = otherUser?._id || '';
+  const avatarLetter = otherUserName.charAt(0).toUpperCase() || '?';
+  const displayName = phonetic(otherUserName);
+  const avatarUrl = otherUser?.profilePicture || null;
   // First 3 in list are visible; 4th+ show locked. Slots still used only when you open/send.
   const isLocked = !isSubscribed && index >= FREE_VISIBLE_CHATS;
 
@@ -118,8 +122,12 @@ const ChatItem = ({
             setUpgradeModalVisible(true);
             return;
           }
+          if (!otherUserId) {
+            Alert.alert(t('common.error'), t('chatList.userUnavailable', { defaultValue: 'This chat is unavailable right now.' }));
+            return;
+          }
           router.push(
-            `/chat/${chat._id}?name=${encodeURIComponent(chat.otherUser.name)}&avatarLetter=${encodeURIComponent(avatarLetter)}&avatarUrl=${encodeURIComponent(avatarUrl || '')}&receiverId=${chat.otherUser._id}&isSubscribed=${isSubscribed}`
+            `/chat/${chat._id}?name=${encodeURIComponent(otherUserName)}&avatarLetter=${encodeURIComponent(avatarLetter)}&avatarUrl=${encodeURIComponent(avatarUrl || '')}&receiverId=${otherUserId}&isSubscribed=${isSubscribed}`
           );
         }}
         activeOpacity={isLocked ? 1 : 0.7}
@@ -129,7 +137,7 @@ const ChatItem = ({
             {avatarUrl ? (
               <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
             ) : (
-              <Text style={styles.avatarText}>{displayName === chat.otherUser.name ? avatarLetter : displayName.charAt(0)}</Text>
+              <Text style={styles.avatarText}>{displayName === otherUserName ? avatarLetter : (displayName.charAt(0) || avatarLetter)}</Text>
             )}
           </View>
           {!isLocked && chat.isPinned && (
@@ -292,7 +300,10 @@ export default function ChatScreen() {
       setSlotsUsed(slotCount);
       setSlotLimit(data.slotLimit ?? 3);
 
-      setConversations(convs);
+      // Drop conversations with a missing peer so ChatItem never crashes on otherUser.name
+      setConversations(
+        convs.filter((c: Chat) => Boolean(c?._id && (c.otherUser?._id || c.otherUser?.name)))
+      );
     } catch (error) {
       console.log('Error fetching data:', error);
     } finally {

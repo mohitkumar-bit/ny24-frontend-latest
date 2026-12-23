@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import i18n from '@/i18n';
 import { api, postMultipart } from './api';
 import { buildChatMediaFormData } from './formDataUpload';
@@ -8,7 +7,7 @@ export type SendMessageParams = {
   conversationId?: string;
   text?: string;
   mediaUrl?: string;
-  messageType?: 'text' | 'image' | 'audio' | 'location';
+  messageType?: 'text' | 'image' | 'audio' | 'location' | 'file';
   mediaDuration?: number;
   replyToId?: string;
   location?: { lat: number; lng: number; address?: string };
@@ -27,13 +26,8 @@ export const uploadChatMedia = async (
   mimeType: string,
   filename: string
 ) => {
-  if (Platform.OS === 'web') {
-    const formData = await buildChatMediaFormData(uri, mimeType, filename);
-    const response = await api.post('/chat/upload-media', formData, { timeout: 120000 });
-    return response.data as { mediaUrl: string; messageType: 'image' | 'audio' };
-  }
-
-  return postMultipart<{ mediaUrl: string; messageType: 'image' | 'audio' }>(
+  // Use fetch multipart on all platforms — axios + FormData is flaky on web.
+  return postMultipart<{ mediaUrl: string; messageType: 'image' | 'audio' | 'file' }>(
     '/chat/upload-media',
     () => buildChatMediaFormData(uri, mimeType, filename)
   );
@@ -98,4 +92,27 @@ export const reportUser = async (data: {
 }) => {
   const response = await api.post('/chat/report', data);
   return response.data;
+};
+
+export type BillQuota = {
+  isSubscribed: boolean;
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+  allowed: boolean;
+};
+
+export const getBillQuota = async () => {
+  const { resolveBillQuota } = await import('@/utils/billQuota');
+  return resolveBillQuota();
+};
+
+export const consumeBillQuota = async () => {
+  const { resolveConsumeBillQuota } = await import('@/utils/billQuota');
+  return resolveConsumeBillQuota();
+};
+
+export const refundBillQuota = async () => {
+  const { resolveRefundBillQuota } = await import('@/utils/billQuota');
+  return resolveRefundBillQuota();
 };

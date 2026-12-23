@@ -43,10 +43,13 @@ import {
   blockUser,
   unblockUser,
   reportUser,
+  getBillQuota,
+  type BillQuota,
 } from '../../services/chat.service';
 import { callRequestService } from '../../services/callRequest.service';
 import { authService } from '../../services/auth.service';
 import { ChatEmojiPicker } from '@/components/ChatEmojiPicker';
+import { BillFormModal } from '@/components/chat/BillFormModal';
 import { setActiveConversationId as setGlobalActiveConversationId } from '@/utils/activeChat';
 import { preventAndroidTextClip } from '@/utils/androidTextFix';
 import { useTranslation } from 'react-i18next';
@@ -54,6 +57,7 @@ import { usePhonetic } from '@/hooks/usePhonetic';
 import { useScriptStyles } from '@/hooks/useScriptStyles';
 import { SwipeToReply } from '@/components/SwipeToReply';
 import { fetchLiveLocation, getLocationErrorMessage } from '@/services/location.service';
+import { logChatStarted } from '@/utils/metaEvents';
 
 interface Message {
   _id: string;
@@ -61,7 +65,7 @@ interface Message {
   sender: string;
   receiver?: string;
   createdAt: string;
-  messageType?: 'text' | 'call_request' | 'image' | 'audio' | 'location';
+  messageType?: 'text' | 'call_request' | 'image' | 'audio' | 'location' | 'file';
   callRequestStatus?: 'pending' | 'accepted' | 'declined';
   mediaUrl?: string;
   mediaDuration?: number;
@@ -165,6 +169,9 @@ export default function ChatDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const flatListRef = useRef<FlatList>(null);
+  // null until messages load successfully, so an unknown history never counts as a new chat
+  const loadedMessageCountRef = useRef<number | null>(null);
+  const chatStartLoggedRef = useRef(false);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
@@ -198,9 +205,12 @@ export default function ChatDetailScreen() {
     onConfirm?: () => void;
   } | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [downloadingPreview, setDownloadingPreview] = useState(false);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [isSharingLocation, setIsSharingLocation] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [showBillForm, setShowBillForm] = useState(false);
+  const [billQuota, setBillQuota] = useState<BillQuota | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<TextInput>(null);
@@ -232,6 +242,7 @@ export default function ChatDetailScreen() {
     if (reply.text?.trim()) return phonetic(reply.text);
     if (reply.messageType === 'image') return `📷 ${t('chatList.photo')}`;
     if (reply.messageType === 'audio') return `🎤 ${t('chatList.voiceMessage')}`;
+    if (reply.messageType === 'file') return `📄 ${t('chatList.bill')}`;
     return '';
   };
 
@@ -427,6 +438,7 @@ export default function ChatDetailScreen() {
     try {
       const data = await getMessages(fetchId as string);
       setMessages(Array.isArray(data) ? data : []);
+      loadedMessageCountRef.current = Array.isArray(data) ? data.length : null;
 
       if (!receiverId && data.length > 0 && currentUserId) {
         const firstMsg = data[0];
@@ -488,6 +500,10 @@ export default function ChatDetailScreen() {
   };
 
   const applySendResponse = (response: any) => {
+    if (!chatStartLoggedRef.current && loadedMessageCountRef.current === 0) {
+      chatStartLoggedRef.current = true;
+      logChatStarted();
+    }
     if (response.conversationId) {
       setActiveConversationId(response.conversationId);
     }
@@ -535,15 +551,34 @@ export default function ChatDetailScreen() {
     uri: string,
     mimeType: string,
     filename: string,
-    duration?: number
-  ) => {
-    if (!receiverId && !activeConversationId) return;
+    duration?: number,
+    textOverride?: string
+  ): Promise<boolean> => {
+    try {
+      await sendMediaMessageOrThrow(uri, mimeType, filename, duration, textOverride);
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
-    const caption = inputText.trim();
+  const sendMediaMessageOrThrow = async (
+    uri: string,
+    mimeType: string,
+    filename: string,
+    duration?: number,
+    textOverride?: string
+  ) => {
+    if (!receiverId && !activeConversationId) {
+      throw new Error(t('chat.chatNotReadyMessage'));
+    }
+
+    const caption = (textOverride ?? inputText).trim();
+    const clearComposer = textOverride == null && Boolean(caption);
     try {
       setIsSending(true);
       setShowEmojiPicker(false);
-      if (caption) setInputText('');
+      if (clearComposer) setInputText('');
 
       const upload = await uploadChatMedia(uri, mimeType, filename);
       const response = await sendMessage({
@@ -560,8 +595,10 @@ export default function ChatDetailScreen() {
       applySendResponse(response);
       scrollToLatest();
     } catch (error: any) {
-      if (caption) setInputText(caption);
+      if (clearComposer && caption) setInputText(caption);
       handleSendError(error);
+      const serverMsg = error?.response?.data?.message || error?.message;
+      throw new Error(serverMsg || t('chat.couldNotSend'));
     } finally {
       setIsSending(false);
     }
@@ -602,11 +639,24 @@ export default function ChatDetailScreen() {
     }
   };
 
+  const refreshBillQuota = useCallback(() => {
+    void getBillQuota()
+      .then((quota) => setBillQuota(quota))
+      .catch(() => {
+        /* ignore */
+      });
+  }, []);
+
+  useEffect(() => {
+    refreshBillQuota();
+  }, [refreshBillQuota]);
+
   const toggleAttachMenu = () => {
     if (slotBlocked || isChatBlocked) return;
     if (!showAttachMenu) {
       Keyboard.dismiss();
       setShowEmojiPicker(false);
+      refreshBillQuota();
     }
     setShowAttachMenu((prev) => !prev);
   };
@@ -657,6 +707,62 @@ export default function ChatDetailScreen() {
 
   const showVoiceNotice = (title: string, message: string, showSettings = false) => {
     setVoiceNotice({ title, message, showSettings });
+  };
+
+  const downloadPreviewImage = async () => {
+    if (!previewImageUrl || downloadingPreview) return;
+    setDownloadingPreview(true);
+    try {
+      const filename = `bill-${Date.now()}.png`;
+
+      if (Platform.OS === 'web') {
+        try {
+          const response = await fetch(previewImageUrl);
+          if (!response.ok) throw new Error('DOWNLOAD_FAILED');
+          const blob = await response.blob();
+          const objectUrl = URL.createObjectURL(blob);
+          const anchor = document.createElement('a');
+          anchor.href = objectUrl;
+          anchor.download = filename;
+          anchor.rel = 'noopener';
+          document.body.appendChild(anchor);
+          anchor.click();
+          document.body.removeChild(anchor);
+          URL.revokeObjectURL(objectUrl);
+          return;
+        } catch {
+          // Cross-origin/CORS fallback — open image so the user can save it.
+          const opened = typeof window !== 'undefined' && window.open(previewImageUrl, '_blank');
+          if (!opened) throw new Error('DOWNLOAD_FAILED');
+          return;
+        }
+      }
+
+      let FileSystem: any = null;
+      try {
+        FileSystem = require('expo-file-system/legacy');
+      } catch {
+        FileSystem = require('expo-file-system');
+      }
+      const Sharing = require('expo-sharing');
+      if (!FileSystem?.cacheDirectory || !Sharing?.shareAsync) {
+        throw new Error('DOWNLOAD_FAILED');
+      }
+
+      const dest = `${FileSystem.cacheDirectory}${filename}`;
+      const downloaded = await FileSystem.downloadAsync(previewImageUrl, dest);
+      if (!(await Sharing.isAvailableAsync())) {
+        throw new Error('DOWNLOAD_FAILED');
+      }
+      await Sharing.shareAsync(downloaded.uri, {
+        mimeType: 'image/png',
+        dialogTitle: t('chat.downloadImage'),
+      });
+    } catch {
+      showVoiceNotice(t('common.error'), t('chat.downloadImageFailed'));
+    } finally {
+      setDownloadingPreview(false);
+    }
   };
 
   const clearRecordingTimer = () => {
@@ -1157,6 +1263,58 @@ export default function ChatDetailScreen() {
       );
     }
 
+    if (item.messageType === 'file' && item.mediaUrl) {
+      const fileLabel = item.text?.trim()
+        ? phonetic(item.text)
+        : t('chatList.bill');
+      return (
+        <SwipeToReply onReply={() => startReply(item)} enabled={canReply}>
+          <View style={[styles.messageWrapper, isMe ? styles.meWrapper : styles.otherWrapper, highlightStyle]}>
+            <Pressable
+              style={[styles.bubble, isMe ? styles.meBubble : styles.otherBubble, styles.locationBubble]}
+              onPress={() => void Linking.openURL(item.mediaUrl!)}
+              onLongPress={canReply ? () => startReply(item) : undefined}
+              accessibilityRole="link"
+              accessibilityLabel={t('chat.openBill')}
+            >
+              {renderReplyQuote(item, isMe)}
+              <View style={styles.locationCard}>
+                <View style={[styles.locationIcon, isMe ? styles.locationIconMe : styles.fileIconOther]}>
+                  <Ionicons name="document-text" size={22} color={isMe ? '#FF9500' : '#fff'} />
+                </View>
+                <View style={styles.locationInfo}>
+                  <Text
+                    style={[styles.locationTitle, isMe ? styles.meMessageText : styles.otherMessageText]}
+                    numberOfLines={1}
+                  >
+                    {t('chatList.bill')}
+                  </Text>
+                  <Text
+                    style={[styles.locationAddress, isMe ? styles.locationAddressMe : styles.locationAddressOther]}
+                    numberOfLines={2}
+                  >
+                    {fileLabel}
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.locationLinkRow, isMe ? styles.locationLinkRowMe : styles.locationLinkRowOther]}>
+                <Ionicons name="open-outline" size={15} color={isMe ? '#fff' : '#FF9500'} />
+                <Text style={[styles.locationLinkText, isMe ? styles.locationLinkTextMe : styles.locationLinkTextOther]}>
+                  {t('chat.openBill')}
+                </Text>
+              </View>
+              <Text
+                style={[styles.timeText, isMe ? styles.meTimeText : styles.otherTimeText, styles.mediaTime]}
+                allowFontScaling={false}
+              >
+                {timeText}
+              </Text>
+            </Pressable>
+          </View>
+        </SwipeToReply>
+      );
+    }
+
     return (
       <SwipeToReply onReply={() => startReply(item)} enabled={canReply}>
         <View style={[styles.messageWrapper, isMe ? styles.meWrapper : styles.otherWrapper, highlightStyle]}>
@@ -1377,6 +1535,27 @@ export default function ChatDetailScreen() {
                   <Ionicons name="location" size={24} color="#fff" />
                 </View>
                 <Text style={styles.attachOptionLabel}>{t('chatList.location')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.attachOption}
+                onPress={() => {
+                  setShowAttachMenu(false);
+                  setShowBillForm(true);
+                }}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.attachOptionIcon, { backgroundColor: '#F59E0B' }]}>
+                  <Ionicons name="receipt" size={24} color="#fff" />
+                </View>
+                <Text style={styles.attachOptionLabel}>{t('chatList.bill')}</Text>
+                {billQuota && !billQuota.isSubscribed && billQuota.limit != null ? (
+                  <Text style={styles.attachOptionMeta}>
+                    {t('chat.billQuotaUsed', {
+                      used: billQuota.used,
+                      limit: billQuota.limit,
+                    })}
+                  </Text>
+                ) : null}
               </TouchableOpacity>
             </View>
           )}
@@ -1604,6 +1783,19 @@ export default function ChatDetailScreen() {
         onSubmit={handleSubmitReport}
       />
 
+      <BillFormModal
+        visible={showBillForm}
+        onClose={() => {
+          setShowBillForm(false);
+          refreshBillQuota();
+        }}
+        toName={typeof name === 'string' ? name : headerName || ''}
+        onSendInChat={async ({ uri, filename, mimeType }) => {
+          const caption = mimeType === 'application/pdf' ? filename : undefined;
+          await sendMediaMessageOrThrow(uri, mimeType, filename, undefined, caption);
+        }}
+      />
+
       <Modal
         visible={!!previewImageUrl}
         transparent
@@ -1616,8 +1808,24 @@ export default function ChatDetailScreen() {
             style={[styles.imagePreviewBackBtn, { top: insets.top + 8 }]}
             onPress={() => setPreviewImageUrl(null)}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back')}
           >
             <Ionicons name="arrow-back" size={24} color="#fff" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.imagePreviewDownloadBtn, { top: insets.top + 8 }]}
+            onPress={() => void downloadPreviewImage()}
+            disabled={downloadingPreview}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.downloadImage')}
+          >
+            {downloadingPreview ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <Ionicons name="download-outline" size={24} color="#fff" />
+            )}
           </TouchableOpacity>
           {previewImageUrl ? (
             <Image
@@ -1764,6 +1972,14 @@ const baseStyles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: '#334155',
+  },
+  attachOptionMeta: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 10,
+    lineHeight: 12,
+    color: '#B54708',
+    maxWidth: 72,
+    textAlign: 'center',
   },
   replyPreview: {
     width: '100%',
@@ -2169,6 +2385,17 @@ const baseStyles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  imagePreviewDownloadBtn: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 2,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   imagePreviewImage: {
     width: '100%',
     height: '100%',
@@ -2206,6 +2433,9 @@ const baseStyles = StyleSheet.create({
   },
   locationIconOther: {
     backgroundColor: '#FF9500',
+  },
+  fileIconOther: {
+    backgroundColor: '#2762ea',
   },
   locationInfo: {
     flex: 1,
