@@ -298,7 +298,7 @@ export default function ChatScreen() {
         data.slotsUsed ??
         (subStatus ? 0 : convs.filter((c: Chat) => c.hasActiveSlot).length);
       setSlotsUsed(slotCount);
-      setSlotLimit(data.slotLimit ?? 3);
+      setSlotLimit(data.slotLimit ?? 5);
 
       // Drop conversations with a missing peer so ChatItem never crashes on otherUser.name
       setConversations(

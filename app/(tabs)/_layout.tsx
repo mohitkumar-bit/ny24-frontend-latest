@@ -1,5 +1,6 @@
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Tabs, usePathname } from 'expo-router';
+import { BottomTabBar, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +10,17 @@ import { CountBadge } from '@/components/CountBadge';
 import { useSessionGuard } from '@/hooks/useSessionGuard';
 import { useUnreadChatCount } from '@/hooks/useUnreadChatCount';
 import { useAppLocation } from '@/contexts/AppLocationContext';
+import { ADD_POST_BUTTON_LIFT, FloatingButton } from '@/components/home/FloatingButton';
+
+// The wrapper extends above the bar so the raised button stays tappable on Android.
+const renderTabBar = (props: BottomTabBarProps) => (
+  <View pointerEvents="box-none" style={styles.tabBarWrapper}>
+    <BottomTabBar {...props} />
+    <FloatingButton />
+  </View>
+);
+
+const renderEmptyTab = () => <View style={styles.emptyTab} />;
 
 export default function TabLayout() {
   const { t } = useTranslation();
@@ -32,6 +44,7 @@ export default function TabLayout() {
   return (
     <>
       <Tabs
+        tabBar={renderTabBar}
         screenOptions={{
           tabBarActiveTintColor: '#00A300',
           headerShown: false,
@@ -70,6 +83,16 @@ export default function TabLayout() {
           }}
         />
         <Tabs.Screen
+          name="add-post"
+          options={{
+            title: t('createPost.title'),
+            tabBarButton: renderEmptyTab,
+          }}
+          listeners={{
+            tabPress: (event) => event.preventDefault(),
+          }}
+        />
+        <Tabs.Screen
           name="chat"
           options={{
             title: t('tabs.chat'),
@@ -92,3 +115,14 @@ export default function TabLayout() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  tabBarWrapper: {
+    marginTop: -ADD_POST_BUTTON_LIFT,
+    paddingTop: ADD_POST_BUTTON_LIFT,
+    zIndex: 10,
+  },
+  emptyTab: {
+    flex: 1,
+  },
+});

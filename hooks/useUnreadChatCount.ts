@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { getConversations } from '@/services/chat.service';
 import { tokenStorage } from '@/services/tokenStorage';
+import { dismissReadChatNotifications } from '@/services/notificationSync';
 
 const POLL_MS = 8_000;
 
@@ -16,8 +17,17 @@ export function useUnreadChatCount() {
         return;
       }
 
+      const checkedAt = Date.now();
       const data = await getConversations();
       const conversations = data?.conversations || [];
+      if (Array.isArray(data?.conversations)) {
+        const unreadIds = new Set<string>(
+          conversations
+            .filter((chat: { unreadCount?: number }) => (chat.unreadCount || 0) > 0)
+            .map((chat: { _id: string }) => String(chat._id))
+        );
+        void dismissReadChatNotifications(unreadIds, checkedAt);
+      }
       const total = conversations.reduce(
         (sum: number, chat: { unreadCount?: number }) => sum + (chat.unreadCount || 0),
         0

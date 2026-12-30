@@ -9,9 +9,10 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
 } from 'react-native';
+import { KeyboardAvoidingView } from '@/utils/keyboardController';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +22,7 @@ import { usePhonetic } from '@/hooks/usePhonetic';
 import { locationStorage } from '@/services/locationStorage';
 import {
   searchLocationSuggestions,
+  resolveLocationSuggestion,
   type LocationSuggestion,
 } from '@/services/location.service';
 
@@ -55,6 +57,44 @@ export function LocationPickerModal({
   const [searching, setSearching] = useState(false);
   const [saving, setSaving] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suggestionsQueryRef = useRef('');
+  const nearRef = useRef(location?.coordinates);
+  nearRef.current = location?.coordinates;
+  const nearCityRef = useRef(location?.city);
+  nearCityRef.current = location?.city;
+  const scrollRef = useRef<ScrollView>(null);
+  const inputOffsetRef = useRef(0);
+  const scrollHeightRef = useRef(0);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setKeyboardOpen(false);
+      return;
+    }
+
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardOpen(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardOpen(false));
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [visible]);
+
+  // Keep the city input and its suggestions in view above the keyboard.
+  useEffect(() => {
+    if (!keyboardOpen) return;
+    const timer = setTimeout(() => {
+      const inputTop = inputOffsetRef.current;
+      const neededBottom = inputTop + (suggestions.length > 0 ? 220 : 120);
+      const y = Math.min(inputTop, Math.max(neededBottom - scrollHeightRef.current, 0));
+      scrollRef.current?.scrollTo({ y, animated: true });
+    }, Platform.OS === 'ios' ? 120 : 160);
+    return () => clearTimeout(timer);
+  }, [keyboardOpen, suggestions.length]);
 
   useEffect(() => {
     if (visible) {
@@ -77,14 +117,18 @@ export function LocationPickerModal({
       return;
     }
 
+    let cancelled = false;
     setSearching(true);
     debounceRef.current = setTimeout(async () => {
-      const results = await searchLocationSuggestions(query);
+      const results = await searchLocationSuggestions(query, nearRef.current, nearCityRef.current);
+      if (cancelled) return;
+      suggestionsQueryRef.current = query;
       setSuggestions(results);
       setSearching(false);
-    }, 350);
+    }, 450);
 
     return () => {
+      cancelled = true;
       if (debounceRef.current) {
         clearTimeout(debounceRef.current);
       }
@@ -97,9 +141,10 @@ export function LocationPickerModal({
     onClose();
   };
 
-  const applySuggestion = async (suggestion: LocationSuggestion) => {
+  const applySuggestion = async (selected: LocationSuggestion) => {
     setSaving(true);
     try {
+      const suggestion = await resolveLocationSuggestion(selected);
       await setLocation({
         display: suggestion.display,
         city: suggestion.city,
@@ -135,14 +180,14 @@ export function LocationPickerModal({
       return;
     }
 
-    if (suggestions.length > 0) {
+    if (suggestions.length > 0 && suggestionsQueryRef.current === city) {
       await applySuggestion(suggestions[0]);
       return;
     }
 
     setSaving(true);
     try {
-      const results = await searchLocationSuggestions(city);
+      const results = await searchLocationSuggestions(city, nearRef.current, nearCityRef.current);
       if (results.length > 0) {
         await applySuggestion(results[0]);
         return;
@@ -182,8 +227,9 @@ export function LocationPickerModal({
       onRequestClose={handleClose}
     >
       <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[styles.overlay, keyboardOpen && { paddingTop: Math.max(insets.top, 12) }]}
+        behavior="padding"
+        keyboardVerticalOffset={0}
       >
         <TouchableOpacity
           style={[styles.backdrop, tabBarClearance > 0 && { bottom: tabBarClearance }]}
@@ -191,7 +237,14 @@ export function LocationPickerModal({
           onPress={handleClose}
           disabled={required}
         />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+        <View
+          style={[
+            styles.sheet,
+            keyboardOpen
+              ? { maxHeight: '100%', paddingBottom: 8 }
+              : { paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+        >
           <View style={styles.handle} />
           <View style={styles.header}>
             <Text style={styles.title}>{title}</Text>
@@ -211,11 +264,19 @@ export function LocationPickerModal({
             </View>
           ) : null}
 
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={styles.subtitle}>{subtitle}</Text>
+          <ScrollView
+            ref={scrollRef}
+            style={styles.scroll}
+            onLayout={(event) => {
+              scrollHeightRef.current = event.nativeEvent.layout.height;
+            }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={[styles.subtitle, keyboardOpen && styles.compactGap]}>{subtitle}</Text>
 
             {location?.display && !isFirstTime ? (
-              <View style={styles.currentBox}>
+              <View style={[styles.currentBox, keyboardOpen && styles.compactGap]}>
                 <Ionicons name="location" size={18} color="#00A300" />
                 <Text style={styles.currentText} numberOfLines={2}>
                   {phonetic(location.display)}
@@ -224,7 +285,7 @@ export function LocationPickerModal({
             ) : null}
 
             <TouchableOpacity
-              style={styles.detectBtn}
+              style={[styles.detectBtn, keyboardOpen && styles.compactGap]}
               onPress={handleDetect}
               disabled={detecting || saving}
             >
@@ -238,13 +299,20 @@ export function LocationPickerModal({
               )}
             </TouchableOpacity>
 
-            <View style={styles.dividerRow}>
+            <View style={[styles.dividerRow, keyboardOpen && styles.compactGap]}>
               <View style={styles.dividerLine} />
               <Text style={styles.dividerText}>{t('locationPicker.or')}</Text>
               <View style={styles.dividerLine} />
             </View>
 
-            <Text style={styles.inputLabel}>{t('locationPicker.enterCityArea')}</Text>
+            <Text
+              style={styles.inputLabel}
+              onLayout={(event) => {
+                inputOffsetRef.current = event.nativeEvent.layout.y;
+              }}
+            >
+              {t('locationPicker.enterCityArea')}
+            </Text>
             <View style={styles.inputWrap}>
               <Ionicons name="search-outline" size={18} color="#94A3B8" />
               <TextInput
@@ -275,6 +343,9 @@ export function LocationPickerModal({
                     </Text>
                   </TouchableOpacity>
                 ))}
+                {suggestions.some((item) => item.placeId) ? (
+                  <Text style={styles.attribution}>Google Maps</Text>
+                ) : null}
               </View>
             ) : null}
 
@@ -315,6 +386,14 @@ const baseStyles = StyleSheet.create({
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
     maxHeight: '88%',
+    flexShrink: 1,
+  },
+  scroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  compactGap: {
+    marginBottom: 8,
   },
   handle: {
     alignSelf: 'center',
@@ -462,6 +541,14 @@ const baseStyles = StyleSheet.create({
     fontSize: 14,
     fontFamily: 'Inter_400Regular',
     color: '#334155',
+  },
+  attribution: {
+    fontSize: 11,
+    fontFamily: 'Inter_400Regular',
+    color: '#5E5E5E',
+    textAlign: 'right',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
   },
   noResultsText: {
     fontSize: 12,

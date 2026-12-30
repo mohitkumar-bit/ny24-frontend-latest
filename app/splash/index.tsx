@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '@/components/Logo';
 import { tokenStorage } from '@/services/tokenStorage';
 import { authService } from '@/services/auth.service';
+import { isAuthFailure } from '@/services/authSession';
 import { getPostAuthRoute } from '@/utils/locationNavigation';
 import { useTranslation } from 'react-i18next';
 
@@ -125,6 +126,12 @@ export default function SplashPage() {
         );
         return await getPostAuthRoute(profile);
       } catch (error: any) {
+        const status = error?.response?.status;
+        // Keep the saved session through offline starts, timeouts and server errors.
+        if (!isAuthFailure(error) && status !== 403 && status !== 404) {
+          const savedToken = await tokenStorage.getAccessToken().catch(() => null);
+          if (savedToken) return '/(tabs)';
+        }
         try {
           await tokenStorage.clear();
           if (error?.response?.data?.code !== 'SESSION_REVOKED') {

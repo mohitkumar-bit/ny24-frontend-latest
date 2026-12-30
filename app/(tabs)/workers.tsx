@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, Pressable, StatusBar, RefreshControl, Keyboard } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, Pressable, StatusBar, RefreshControl, Keyboard, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -44,6 +44,15 @@ const WorkersScreen = () => {
     }, [])
   );
   const [workers, setWorkers] = useState<Worker[]>([]);
+  const [totalWorkers, setTotalWorkers] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const pageRef = useRef({
+    requestId: 0,
+    params: {} as any,
+    page: 0,
+    hasMore: false,
+    busy: false,
+  });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -57,6 +66,8 @@ const WorkersScreen = () => {
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchBlurRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectingSuggestionRef = useRef(false);
+  // Category name shown in the search box; results come from the category filter.
+  const categorySearchRef = useRef<{ id: string; label: string } | null>(null);
   const [isFilterVisible, setIsFilterVisible] = useState(false);
   const [isLocationPickerVisible, setIsLocationPickerVisible] = useState(false);
   const [activeFilters, setActiveFilters] = useState<any>({});
@@ -68,11 +79,22 @@ const WorkersScreen = () => {
     if (searchBlurRef.current) clearTimeout(searchBlurRef.current);
   };
 
+  const locationKey = [location?.city, location?.state, location?.coordinates?.join(',')].join('|');
+  const locationRef = useRef(location);
+  locationRef.current = location;
+
   const fetchWorkers = useCallback(async (filters: any, query: string) => {
+    const paging = pageRef.current;
+    const requestId = ++paging.requestId;
+    paging.busy = true;
+    setLoadingMore(false);
     setLoading(true);
     try {
       const params: any = { ...filters };
-      const trimmedQuery = query.trim();
+      const categorySearch = categorySearchRef.current;
+      const isCategoryLabel =
+        !!categorySearch && filters?.category === categorySearch.id && query === categorySearch.label;
+      const trimmedQuery = isCategoryLabel ? '' : query.trim();
       if (trimmedQuery) {
         params.search = trimmedQuery;
         if (!filters?.city) delete params.city;
@@ -81,24 +103,74 @@ const WorkersScreen = () => {
       } else {
         Object.assign(
           params,
-          buildNearbyParams(location, { hasSearch: false, filterCity: filters?.city })
+          buildNearbyParams(locationRef.current, { hasSearch: false, filterCity: filters?.city })
         );
       }
 
-      const data = await workerService.searchWorkers(params);
-      setWorkers(Array.isArray(data) ? data.filter((w) => w?.user?._id) : []);
+      const result = await workerService.searchWorkers(params, 1);
+      if (requestId !== paging.requestId) return;
+      paging.params = params;
+      paging.page = 1;
+      paging.hasMore = result.hasMore;
+      setWorkers(result.items.filter((w) => w?.user?._id));
+      setTotalWorkers(result.total);
     } catch (error) {
       console.error('Error fetching workers:', error);
     } finally {
-      setLoading(false);
+      if (requestId === paging.requestId) {
+        paging.busy = false;
+        setLoading(false);
+      }
     }
-  }, [location]);
+  }, []);
+
+  const loadMoreWorkers = useCallback(async () => {
+    const paging = pageRef.current;
+    if (paging.busy || !paging.hasMore) return;
+
+    const { requestId, params } = paging;
+    const nextPage = paging.page + 1;
+    paging.busy = true;
+    setLoadingMore(true);
+    try {
+      const result = await workerService.searchWorkers(params, nextPage);
+      if (requestId !== paging.requestId) return;
+      paging.page = nextPage;
+      paging.hasMore = result.hasMore;
+      setWorkers((current) => {
+        const shown = new Set(current.map((w) => w._id));
+        return [...current, ...result.items.filter((w) => w?.user?._id && !shown.has(w._id))];
+      });
+      setTotalWorkers(result.total);
+    } catch (error) {
+      console.error('Error loading more workers:', error);
+    } finally {
+      if (requestId === paging.requestId) {
+        paging.busy = false;
+        setLoadingMore(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     void fetchWorkers(activeFiltersRef.current, searchQueryRef.current);
-  }, [fetchWorkers, location?.city, location?.state, location?.coordinates]);
+  }, [fetchWorkers, locationKey]);
+
+  const clearCategorySearch = () => {
+    if (!categorySearchRef.current) return;
+    categorySearchRef.current = null;
+    const nextFilters = { ...activeFiltersRef.current, category: undefined };
+    activeFiltersRef.current = nextFilters;
+    setActiveFilters(nextFilters);
+    setActiveCategory(null);
+  };
 
   const handleSearchInput = (query: string, filters: any = activeFiltersRef.current) => {
+    if (categorySearchRef.current) {
+      clearCategorySearch();
+      filters = { ...filters, category: undefined };
+    }
+    searchQueryRef.current = query;
     setSearchQuery(query);
     setShowSuggestions(query.trim().length > 0);
 
@@ -114,9 +186,13 @@ const WorkersScreen = () => {
     setShowSuggestions(false);
   }, []);
 
-  const handleSearchSubmit = async (query: string = '', filters: any = activeFiltersRef.current) => {
+  const handleSearchSubmit = async (
+    query: string = searchQueryRef.current,
+    filters: any = activeFiltersRef.current
+  ) => {
     clearSearchTimers();
     closeSuggestions();
+    searchQueryRef.current = query;
     setSearchQuery(query);
     await fetchWorkers(filters, query);
   };
@@ -134,29 +210,52 @@ const WorkersScreen = () => {
     Keyboard.dismiss();
     searchInputRef.current?.blur();
     const updatedFilters = { ...activeFiltersRef.current, category: category._id };
+    const label = phonetic(category.name);
+    categorySearchRef.current = { id: category._id, label };
+    activeFiltersRef.current = updatedFilters;
+    searchQueryRef.current = label;
     setActiveCategory(category._id);
     setActiveFilters(updatedFilters);
     setShowSuggestions(false);
-    setSearchQuery('');
-    void fetchWorkers(updatedFilters, '');
+    setSearchQuery(label);
+    void fetchWorkers(updatedFilters, label);
     selectingSuggestionRef.current = false;
   };
 
-  const handleCategorySelect = (categoryId: string | null) => {
+  const handleCategorySelect = (categoryId: string | null, label: string) => {
+    Keyboard.dismiss();
     const newCategory = activeCategory === categoryId ? null : categoryId;
+    const previous = categorySearchRef.current;
+    categorySearchRef.current = newCategory && label ? { id: newCategory, label } : null;
+    const query = newCategory && label ? label : previous ? '' : searchQueryRef.current;
     setActiveCategory(newCategory);
     const updatedFilters = { ...activeFiltersRef.current, category: newCategory || undefined };
+    activeFiltersRef.current = updatedFilters;
     setActiveFilters(updatedFilters);
-    void handleSearchSubmit('', updatedFilters);
+    void handleSearchSubmit(query, updatedFilters);
   };
 
-  const handleApplyFilters = (filters: any) => {
+  const handleApplyFilters = (filters: any, categoryLabel: string = '') => {
     clearSearchTimers();
+    const previous = categorySearchRef.current;
+    const nextCategory = filters?.category || undefined;
+    let query = searchQueryRef.current;
+
+    if (nextCategory && categoryLabel && nextCategory !== activeFiltersRef.current.category) {
+      categorySearchRef.current = { id: nextCategory, label: categoryLabel };
+      query = categoryLabel;
+    } else if (previous && previous.id !== nextCategory) {
+      categorySearchRef.current = null;
+      query = '';
+    }
+
+    activeFiltersRef.current = filters;
+    searchQueryRef.current = query;
     setActiveFilters(filters);
     setActiveCategory(filters.category || null);
-    setSearchQuery('');
+    setSearchQuery(query);
     setShowSuggestions(false);
-    void fetchWorkers(filters, '');
+    void fetchWorkers(filters, query);
   };
 
   const onRefresh = async () => {
@@ -173,8 +272,8 @@ const WorkersScreen = () => {
         <View style={styles.resultsRow}>
           <Text style={styles.resultsCount}>
             {location?.city
-              ? t('workers.countIn', { count: workers.length, city: phonetic(location.city) })
-              : t('workers.countAvailable', { count: workers.length })}
+              ? t('workers.countIn', { count: totalWorkers, city: phonetic(location.city) })
+              : t('workers.countAvailable', { count: totalWorkers })}
           </Text>
         </View>
 
@@ -221,7 +320,9 @@ const WorkersScreen = () => {
                   onChangeText={(text) => handleSearchInput(text)}
                   onFocus={() => {
                     if (searchBlurRef.current) clearTimeout(searchBlurRef.current);
-                    if (searchQuery.trim().length > 0) setShowSuggestions(true);
+                    if (searchQuery.trim().length > 0 && !categorySearchRef.current) {
+                      setShowSuggestions(true);
+                    }
                   }}
                   onBlur={() => {
                     if (selectingSuggestionRef.current) return;
@@ -241,8 +342,10 @@ const WorkersScreen = () => {
                   <TouchableOpacity
                     onPress={() => {
                       closeSuggestions();
-                      handleSearchInput('', { ...activeFilters, city: undefined });
-                      void handleSearchSubmit('', { ...activeFilters, city: undefined });
+                      clearCategorySearch();
+                      const nextFilters = { ...activeFiltersRef.current, city: undefined };
+                      handleSearchInput('', nextFilters);
+                      void handleSearchSubmit('', nextFilters);
                     }}
                   >
                     <Ionicons name="close-circle" size={20} color="#ccc" />
@@ -278,7 +381,7 @@ const WorkersScreen = () => {
           <View style={styles.categoriesSection}>
             <CategoryList
               activeCategoryId={activeCategory || 'all'}
-              onSelectCategory={(id) => handleCategorySelect(id === 'all' ? null : id)}
+              onSelectCategory={(id, label) => handleCategorySelect(id === 'all' ? null : id, label)}
             />
           </View>
         </View>
@@ -312,6 +415,11 @@ const WorkersScreen = () => {
             <WorkerCard worker={item as Worker} />
           )}
           ListHeaderComponent={renderListHeader}
+          onEndReached={loading ? undefined : loadMoreWorkers}
+          onEndReachedThreshold={0.6}
+          ListFooterComponent={
+            loadingMore ? <ActivityIndicator style={styles.loadMore} color="#FF9500" /> : null
+          }
           contentContainerStyle={[
             styles.listContent,
             showCreateWorkerProfile && styles.listContentWithCta,
@@ -386,6 +494,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#fff',
+  },
+  loadMore: {
+    marginVertical: 16,
   },
   safeArea: {
     flex: 1,

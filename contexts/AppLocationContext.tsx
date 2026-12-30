@@ -26,8 +26,14 @@ type AppLocationContextValue = {
 const AppLocationContext = createContext<AppLocationContextValue | null>(null);
 
 function fromResolved(resolved: ResolvedLocation): StoredAppLocation {
+  const parts = [resolved.address, resolved.city, resolved.state]
+    .flatMap((part) => (part || '').split(','))
+    .map((part) => part.trim())
+    .filter(Boolean);
   const display =
-    [resolved.address, resolved.city, resolved.state].filter(Boolean).join(', ') ||
+    parts
+      .filter((part, i) => parts.findIndex((p) => p.toLowerCase() === part.toLowerCase()) === i)
+      .join(', ') ||
     resolved.city ||
     'Unknown location';
 

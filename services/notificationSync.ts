@@ -95,6 +95,33 @@ async function showLocalNotification(notification: AppNotification) {
   return true;
 }
 
+/** Remove tray notifications for chats that no longer have unread messages. */
+export async function dismissReadChatNotifications(
+  unreadConversationIds: Set<string>,
+  checkedAt: number
+) {
+  if (!isNative || shouldSkipExpoNotificationsModule()) return;
+
+  try {
+    const Notifications = await getExpoNotifications();
+    if (!Notifications) return;
+
+    const presented = await Notifications.getPresentedNotificationsAsync();
+    for (const notification of presented) {
+      const data = (notification.request.content.data || {}) as Record<string, unknown>;
+      if (data.type !== 'chat' || !data.conversationId) continue;
+      if (unreadConversationIds.has(String(data.conversationId))) continue;
+
+      const date = notification.date < 1e12 ? notification.date * 1000 : notification.date;
+      if (date >= checkedAt) continue;
+
+      await Notifications.dismissNotificationAsync(notification.request.identifier);
+    }
+  } catch {
+    // Tray cleanup is best effort.
+  }
+}
+
 /** Fetch server notifications and mirror any new ones to the system tray. */
 export async function syncPendingNotifications(): Promise<boolean> {
   if (!isNative) return false;

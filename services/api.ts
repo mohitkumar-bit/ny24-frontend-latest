@@ -1,11 +1,11 @@
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
 import { Platform } from 'react-native';
 import { tokenStorage } from './tokenStorage';
 import { forceLogout, shouldSkipTokenRefresh } from './authSession';
 import i18n from '@/i18n';
 
-export const BASE_URL =  'https://api.gigseva.com/api';
-// export const BASE_URL =  'http://localhost:4000/api';
+// export const BASE_URL =  'https://api.gigseva.com/api';
+export const BASE_URL =  'http://localhost:4000/api';
 
 
 export function getPlayableVideoUrl(jobId: string) {
@@ -52,6 +52,13 @@ export async function refreshAccessToken(): Promise<string> {
   });
 
   return refreshInFlight;
+}
+
+/** True when the refresh attempt proves the session is over, rather than a network or server hiccup. */
+function isSessionExpiredError(error: unknown) {
+  if (error instanceof Error && error.message === 'NO_REFRESH_TOKEN') return true;
+  const status = isAxiosError(error) ? error.response?.status : undefined;
+  return status === 400 || status === 401 || status === 403;
 }
 
 function cleanErrorMessage(raw: string) {
@@ -115,7 +122,8 @@ export async function postMultipart<T = unknown>(
     try {
       accessToken = await refreshAccessToken();
       response = await send(accessToken);
-    } catch {
+    } catch (error) {
+      if (!isSessionExpiredError(error)) throw error;
       await forceLogout();
       throw new Error('Session expired');
     }
@@ -188,26 +196,33 @@ api.interceptors.response.use(
 
     originalRequest._retry = true;
 
+    let newAccessToken: string;
     try {
-      const newAccessToken = await refreshAccessToken();
-      originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-
-      // RN FormData is consumed on the first request; rebuild before retrying uploads.
-      const uploadMeta = originalRequest._nativeUploadMeta;
-      if (uploadMeta) {
-        const formData = new FormData();
-        formData.append('media', {
-          uri: uploadMeta.uri,
-          type: uploadMeta.mimeType,
-          name: uploadMeta.filename,
-        } as any);
-        originalRequest.data = formData;
+      newAccessToken = await refreshAccessToken();
+    } catch (refreshError) {
+      if (isSessionExpiredError(refreshError)) {
+        const revoked =
+          isAxiosError(refreshError) && refreshError.response?.data?.code === 'SESSION_REVOKED';
+        await forceLogout(revoked ? 'session_replaced' : undefined);
+        return Promise.reject(error);
       }
-
-      return api(originalRequest);
-    } catch {
-      await forceLogout();
-      return Promise.reject(error);
+      return Promise.reject(refreshError);
     }
+
+    originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+
+    // RN FormData is consumed on the first request; rebuild before retrying uploads.
+    const uploadMeta = originalRequest._nativeUploadMeta;
+    if (uploadMeta) {
+      const formData = new FormData();
+      formData.append('media', {
+        uri: uploadMeta.uri,
+        type: uploadMeta.mimeType,
+        name: uploadMeta.filename,
+      } as any);
+      originalRequest.data = formData;
+    }
+
+    return api(originalRequest);
   }
 );

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { View, StyleSheet, TextInput, TouchableOpacity, Text, StatusBar, Animated, RefreshControl, Alert, Platform, Keyboard, Pressable } from 'react-native';
+import { View, StyleSheet, TextInput, TouchableOpacity, Text, StatusBar, Animated, RefreshControl, Alert, Platform, Keyboard, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,7 +11,6 @@ import i18n from '@/i18n';
 import { HomeHeader } from '@/components/home/HomeHeader';
 import { CategoryList } from '@/components/home/CategoryList';
 import { FeedCard, Post } from '@/components/home/FeedCard';
-import { FloatingButton } from '@/components/home/FloatingButton';
 import { jobService, JobPost } from '@/services/job.service';
 import { getPlayableVideoUrl } from '@/services/api';
 import { notificationService } from '@/services/notification.service';
@@ -20,7 +19,7 @@ import { LocationPickerModal } from '@/components/home/LocationPickerModal';
 import { SearchCategorySuggestions } from '@/components/home/SearchCategorySuggestions';
 import { useAppLocation } from '@/contexts/AppLocationContext';
 import type { Category } from '@/services/category.service';
-import { buildInterleavedFeed } from '@/utils/feedInterleave';
+import { PAGE_SIZE } from '@/utils/pagination';
 import { ReportModal } from '@/components/ReportModal';
 import { reportPost } from '@/services/report.service';
 import { buildNearbyParams } from '@/utils/nearbyParams';
@@ -103,6 +102,16 @@ export default function HomeScreen() {
   );
   const { location, loading: locationLoading } = useAppLocation();
   const [posts, setPosts] = React.useState<Post[]>([]);
+  const [totalPosts, setTotalPosts] = React.useState(0);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const feedPageRef = useRef({
+    requestId: 0,
+    params: {} as Record<string, any>,
+    savedIds: new Set<string>(),
+    page: 0,
+    hasMore: false,
+    busy: false,
+  });
   const [initialLoading, setInitialLoading] = React.useState(true);
   const [refreshing, setRefreshing] = React.useState(false);
   const [isFilterVisible, setIsFilterVisible] = React.useState(false);
@@ -127,6 +136,8 @@ export default function HomeScreen() {
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchBlurRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectingSuggestionRef = useRef(false);
+  // Category name shown in the search box; results come from the category filter.
+  const categorySearchRef = useRef<{ id: string; label: string } | null>(null);
   const postsRef = useRef(posts);
   activeFiltersRef.current = activeFilters;
   searchQueryRef.current = searchQuery;
@@ -167,10 +178,21 @@ export default function HomeScreen() {
   const fetchJobs = React.useCallback(async (
     filters: any,
     query: string,
-    options?: { silent?: boolean; refresh?: boolean; searchSource?: JobSearchSource }
+    options?: {
+      silent?: boolean;
+      refresh?: boolean;
+      keepLoaded?: boolean;
+      searchSource?: JobSearchSource;
+    }
   ) => {
+    const feed = feedPageRef.current;
+    const requestId = ++feed.requestId;
+    feed.busy = true;
+    setLoadingMore(false);
+
     const token = await tokenStorage.getAccessToken();
     if (!token) {
+      feed.busy = false;
       setInitialLoading(false);
       setRefreshing(false);
       return;
@@ -187,7 +209,10 @@ export default function HomeScreen() {
 
     try {
       const params = { ...filters };
-      const trimmedQuery = query.trim();
+      const categorySearch = categorySearchRef.current;
+      const isCategoryLabel =
+        !!categorySearch && filters?.category === categorySearch.id && query === categorySearch.label;
+      const trimmedQuery = isCategoryLabel ? '' : query.trim();
       if (trimmedQuery) {
         params.search = trimmedQuery;
         if (!filters?.city) delete params.city;
@@ -204,23 +229,27 @@ export default function HomeScreen() {
         );
       }
 
-      const [jobs, savedJobs] = await Promise.all([
-        trimmedQuery ? jobService.searchJobs(params) : jobService.getJobs(params),
+      // Returning to Home reloads as much of the feed as was already on screen.
+      const pagesToLoad = options?.keepLoaded ? Math.min(Math.max(feed.page, 1), 10) : 1;
+      const [result, savedJobs] = await Promise.all([
+        jobService.getJobsPage(params, 1, PAGE_SIZE * pagesToLoad),
         saveService.getSavedJobs().catch(() => [])
       ]);
+      if (requestId !== feed.requestId) return;
 
-      const savedIds = new Set(savedJobs.map((j: any) => j._id));
+      const savedIds = new Set<string>(savedJobs.map((j: any) => j._id));
+      feed.params = params;
+      feed.savedIds = savedIds;
+      feed.page = pagesToLoad;
+      feed.hasMore = result.hasMore;
 
-      const mappedPosts = jobs.map((job: JobPost) => ({
-        ...mapBackendToPost(job),
-        isSaved: savedIds.has(job._id)
-      }));
-
-      const orderedPosts = trimmedQuery
-        ? buildInterleavedFeed(mappedPosts)
-        : mappedPosts;
-
-      setPosts(orderedPosts);
+      setPosts(
+        result.items.map((job: JobPost) => ({
+          ...mapBackendToPost(job),
+          isSaved: savedIds.has(job._id)
+        }))
+      );
+      setTotalPosts(result.total);
 
       const activeFilterEntries = Object.entries(filters || {}).filter(
         ([, value]) => value !== undefined && value !== null && value !== ''
@@ -229,15 +258,54 @@ export default function HomeScreen() {
         logJobSearch({
           source: options.searchSource,
           dedupeKey: JSON.stringify([trimmedQuery.toLowerCase(), activeFilterEntries]),
-          resultCount: jobs.length,
+          resultCount: result.total,
           hasQuery: !!trimmedQuery,
         });
       }
     } catch (err) {
       console.error('Error fetching jobs:', err);
     } finally {
-      setInitialLoading(false);
-      setRefreshing(false);
+      if (requestId === feed.requestId) {
+        feed.busy = false;
+        setInitialLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, []);
+
+  const loadMoreJobs = React.useCallback(async () => {
+    const feed = feedPageRef.current;
+    if (feed.busy || !feed.hasMore) return;
+
+    const { requestId, params, savedIds } = feed;
+    const nextPage = feed.page + 1;
+    feed.busy = true;
+    setLoadingMore(true);
+    try {
+      const result = await jobService.getJobsPage(params, nextPage);
+      if (requestId !== feed.requestId) return;
+      feed.page = nextPage;
+      feed.hasMore = result.hasMore;
+      const nextPosts = result.items.map((job: JobPost) => ({
+        ...mapBackendToPost(job),
+        isSaved: savedIds.has(job._id),
+      }));
+      setPosts((current) => {
+        const shown = new Set(current.map((post) => post.id));
+        // Promos repeat through the feed, so only regular posts are de-duplicated.
+        return [
+          ...current,
+          ...nextPosts.filter((post) => post.isVideoPost || post.isBannerAd || !shown.has(post.id)),
+        ];
+      });
+      setTotalPosts(result.total);
+    } catch (err) {
+      console.error('Error loading more jobs:', err);
+    } finally {
+      if (requestId === feed.requestId) {
+        feed.busy = false;
+        setLoadingMore(false);
+      }
     }
   }, []);
 
@@ -253,7 +321,10 @@ export default function HomeScreen() {
           return;
         }
 
-        await fetchJobs(activeFiltersRef.current, searchQueryRef.current, { silent: false });
+        await fetchJobs(activeFiltersRef.current, searchQueryRef.current, {
+          silent: false,
+          keepLoaded: true,
+        });
         if (!cancelled) {
           await fetchUnreadCount();
           const user = await authService.getProfile().catch(() => null);
@@ -274,10 +345,11 @@ export default function HomeScreen() {
     }, [fetchJobs, fetchUnreadCount])
   );
 
+  const locationKey = [location?.city, location?.state, location?.coordinates?.join(',')].join('|');
   React.useEffect(() => {
     if (!isFocusedRef.current || locationLoading) return;
     fetchJobs(activeFiltersRef.current, searchQueryRef.current, { silent: true });
-  }, [location?.city, location?.state, location?.coordinates, locationLoading, fetchJobs]);
+  }, [locationKey, locationLoading, fetchJobs]);
 
   const clearSearchTimers = () => {
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
@@ -286,17 +358,49 @@ export default function HomeScreen() {
 
   const handleApplyFilters = (
     filters: any,
-    query: string = '',
+    query: string,
     searchSource: JobSearchSource = 'filter'
   ) => {
     clearSearchTimers();
+    activeFiltersRef.current = filters;
+    searchQueryRef.current = query;
     setActiveFilters(filters);
     setSearchQuery(query);
     setShowSuggestions(false);
     fetchJobs(filters, query, { silent: postsRef.current.length > 0, searchSource });
   };
 
+  const selectCategory = (id: string | undefined, label: string) => {
+    const previous = categorySearchRef.current;
+    categorySearchRef.current = id && label ? { id, label } : null;
+    const query = id && label ? label : previous ? '' : searchQueryRef.current;
+    handleApplyFilters({ ...activeFiltersRef.current, category: id }, query, 'category');
+  };
+
+  const handleFilterModalApply = (filters: any, categoryLabel: string = '') => {
+    const previous = categorySearchRef.current;
+    const nextCategory = filters?.category || undefined;
+    let query = searchQueryRef.current;
+
+    if (nextCategory && categoryLabel && nextCategory !== activeFiltersRef.current.category) {
+      categorySearchRef.current = { id: nextCategory, label: categoryLabel };
+      query = categoryLabel;
+    } else if (previous && previous.id !== nextCategory) {
+      categorySearchRef.current = null;
+      query = '';
+    }
+
+    handleApplyFilters(filters, query);
+  };
+
   const handleSearchInput = (query: string) => {
+    if (categorySearchRef.current) {
+      categorySearchRef.current = null;
+      const nextFilters = { ...activeFiltersRef.current, category: undefined };
+      activeFiltersRef.current = nextFilters;
+      setActiveFilters(nextFilters);
+    }
+    searchQueryRef.current = query;
     setSearchQuery(query);
     setShowSuggestions(query.trim().length > 0);
 
@@ -330,7 +434,7 @@ export default function HomeScreen() {
     clearSearchTimers();
     Keyboard.dismiss();
     searchInputRef.current?.blur();
-    handleApplyFilters({ ...activeFiltersRef.current, category: category._id }, '', 'category');
+    selectCategory(category._id, phonetic(category.name));
     selectingSuggestionRef.current = false;
   };
 
@@ -361,8 +465,8 @@ export default function HomeScreen() {
         <View style={styles.statsRow}>
           <Text style={styles.statsText}>
             {location?.city
-              ? t('home.postsNear', { count: posts.length, city: phonetic(location.city) })
-              : t('home.postsCount', { count: posts.length })}
+              ? t('home.postsNear', { count: totalPosts, city: phonetic(location.city) })
+              : t('home.postsCount', { count: totalPosts })}
           </Text>
           <TouchableOpacity style={styles.sortBtn}>
             <Text style={styles.sortText}>{t('home.sortNewest')}</Text>
@@ -371,7 +475,7 @@ export default function HomeScreen() {
         </View>
       </View>
     ),
-    [headerHeight, posts.length, location?.city, t, phonetic]
+    [headerHeight, totalPosts, location?.city, t, phonetic]
   );
 
   const handleStickyHeaderLayout = React.useCallback((height: number) => {
@@ -438,7 +542,9 @@ export default function HomeScreen() {
                   onChangeText={handleSearchInput}
                   onFocus={() => {
                     if (searchBlurRef.current) clearTimeout(searchBlurRef.current);
-                    if (searchQuery.trim().length > 0) setShowSuggestions(true);
+                    if (searchQuery.trim().length > 0 && !categorySearchRef.current) {
+                      setShowSuggestions(true);
+                    }
                   }}
                   onBlur={() => {
                     if (selectingSuggestionRef.current) return;
@@ -448,6 +554,7 @@ export default function HomeScreen() {
                     }, 250);
                   }}
                   onSubmitEditing={() => handleSearchSubmit()}
+                  returnKeyType="search"
                 />
                 {searchQuery.length > 0 && (
                   <TouchableOpacity
@@ -490,12 +597,9 @@ export default function HomeScreen() {
           <View style={styles.categoriesSection}>
             <CategoryList
               activeCategoryId={activeFilters.category || 'all'}
-              onSelectCategory={(id) => {
-                handleApplyFilters(
-                  { ...activeFiltersRef.current, category: id === 'all' ? undefined : id },
-                  '',
-                  'category'
-                );
+              onSelectCategory={(id, label) => {
+                Keyboard.dismiss();
+                selectCategory(id === 'all' ? undefined : id, label);
               }}
             />
           </View>
@@ -513,7 +617,14 @@ export default function HomeScreen() {
           scrollEnabled={!showSuggestions}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item, index) =>
+            item.isVideoPost || item.isBannerAd ? `${item.id}-${index}` : item.id
+          }
+          onEndReached={loadMoreJobs}
+          onEndReachedThreshold={0.6}
+          ListFooterComponent={
+            loadingMore ? <ActivityIndicator style={styles.loadMore} color="#FF9500" /> : null
+          }
           renderItem={({ item }) => (
             <FeedCard
               post={item}
@@ -576,7 +687,6 @@ export default function HomeScreen() {
           }
         />
       </SafeAreaView>
-      <FloatingButton />
 
       <FilterModal
         isVisible={isFilterVisible}
@@ -585,7 +695,7 @@ export default function HomeScreen() {
           ...activeFilters,
           city: activeFilters.city || location?.city || '',
         }}
-        onApply={handleApplyFilters}
+        onApply={handleFilterModalApply}
       />
 
       <LocationPickerModal
@@ -613,6 +723,9 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
+  },
+  loadMore: {
+    marginVertical: 16,
   },
   listContent: {
     paddingBottom: 0,

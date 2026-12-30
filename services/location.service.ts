@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import i18n from '@/i18n';
+import { api } from './api';
 
 export type ResolvedLocation = {
   address: string;
@@ -12,83 +13,16 @@ export type ResolvedLocation = {
   coordinates: [number, number];
 };
 
-function uniqueJoin(parts: (string | null | undefined)[]): string {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const p of parts) {
-    const v = p?.trim();
-    if (v && !seen.has(v.toLowerCase())) {
-      seen.add(v.toLowerCase());
-      out.push(v);
-    }
-  }
-  return out.join(', ');
-}
-
-function parseExpoGeocode(
-  geo: Location.LocationGeocodedAddress | undefined
-): Omit<ResolvedLocation, 'coordinates'> {
-  const city =
-    geo?.city ||
-    geo?.subregion ||
-    geo?.district ||
-    '';
-  const state = geo?.region || '';
-  const country = geo?.country || '';
-  const district = geo?.district || geo?.subregion || '';
-  const pincode = geo?.postalCode || '';
-
-  const area = uniqueJoin([
-    geo?.name,
-    geo?.street,
-    geo?.district,
-    geo?.subregion,
-  ]);
-
-  const address = area || city || district || state;
-
-  return { address, city, state, district, country, pincode };
-}
-
-async function reverseGeocodeNominatim(
+async function reverseGeocodeGoogle(
   latitude: number,
   longitude: number
 ): Promise<Omit<ResolvedLocation, 'coordinates'> | null> {
   try {
-    const url = `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&addressdetails=1`;
-    const response = await fetch(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'gigSEVA-Mobile-App' },
+    const { data } = await api.get<Omit<ResolvedLocation, 'coordinates'>>('/location/reverse', {
+      params: { lat: latitude, lng: longitude },
+      timeout: 10000,
     });
-    if (!response.ok) return null;
-
-    const data = await response.json();
-    const addr = data.address || {};
-
-    const city =
-      addr.city ||
-      addr.town ||
-      addr.village ||
-      '';
-    const state = addr.state || '';
-    const country = addr.country || '';
-    const district = addr.state_district || addr.county || '';
-    const pincode = addr.postcode || '';
-
-    const area = uniqueJoin([
-      addr.neighbourhood,
-      addr.suburb,
-      addr.locality,
-      addr.quarter,
-      addr.hamlet,
-      addr.residential,
-      addr.road,
-      addr.pedestrian,
-    ]);
-
-    const address = area || city || district;
-
-    if (!address && !city && !state) return null;
-    return { address, city, state, district, country, pincode };
+    return data?.city || data?.address ? data : null;
   } catch {
     return null;
   }
@@ -201,60 +135,32 @@ async function getNativePosition(): Promise<{ latitude: number; longitude: numbe
   };
 }
 
-/** Fetch GPS + reverse geocode with OpenStreetMap fallback */
+/** Read the device GPS position and resolve its address with Google. */
 export async function fetchLiveLocation(): Promise<ResolvedLocation> {
+  let position: { latitude: number; longitude: number };
+
   if (Platform.OS === 'web') {
-    const { latitude, longitude } = await getWebPosition();
-    const nominatim = await reverseGeocodeNominatim(latitude, longitude);
-    if (nominatim) {
-      return { ...nominatim, coordinates: [longitude, latitude] };
+    position = await getWebPosition();
+  } else {
+    const permission = await Location.requestForegroundPermissionsAsync();
+    if (permission.status !== 'granted') {
+      throw new Error('PERMISSION_DENIED');
     }
-    return {
-      address: '',
-      city: '',
-      state: '',
-      district: '',
-      country: '',
-      pincode: '',
-      coordinates: [longitude, latitude],
-    };
+
+    if (permission.android?.accuracy === 'coarse') {
+      // Android 12+ shows the "Change to precise location" dialog on a repeat request.
+      await Location.requestForegroundPermissionsAsync().catch(() => undefined);
+    }
+
+    position = await getNativePosition();
   }
 
-  const permission = await Location.requestForegroundPermissionsAsync();
-  if (permission.status !== 'granted') {
-    throw new Error('PERMISSION_DENIED');
+  const { latitude, longitude } = position;
+  const resolved = await reverseGeocodeGoogle(latitude, longitude);
+  if (!resolved) {
+    throw new Error('LOCATION_UNAVAILABLE');
   }
-
-  if (permission.android?.accuracy === 'coarse') {
-    // Android 12+ shows the "Change to precise location" dialog on a repeat request.
-    await Location.requestForegroundPermissionsAsync().catch(() => undefined);
-  }
-
-  const { latitude, longitude } = await getNativePosition();
-
-  const expoResults = await Location.reverseGeocodeAsync({ latitude, longitude });
-  let parsed = parseExpoGeocode(expoResults[0]);
-
-  const nominatim = await reverseGeocodeNominatim(latitude, longitude);
-  if (nominatim) {
-    parsed = {
-      address: nominatim.address || parsed.address,
-      city: nominatim.city || parsed.city,
-      state: nominatim.state || parsed.state,
-      district: nominatim.district || parsed.district,
-      country: nominatim.country || parsed.country,
-      pincode: nominatim.pincode || parsed.pincode,
-    };
-  }
-
-  if (!parsed.address && parsed.city) {
-    parsed.address = parsed.city;
-  }
-
-  return {
-    ...parsed,
-    coordinates: [longitude, latitude],
-  };
+  return { ...resolved, coordinates: [longitude, latitude] };
 }
 
 export function getLocationErrorMessage(error: unknown): string {
@@ -275,51 +181,70 @@ export type LocationSuggestion = {
   state?: string;
   display: string;
   coordinates?: [number, number];
+  /** Google suggestion that still needs its details resolved. */
+  placeId?: string;
 };
 
-function parseNominatimSearchResult(item: Record<string, unknown>): LocationSuggestion {
-  const addr = (item.address as Record<string, string>) || {};
-  const city =
-    addr.city ||
-    addr.town ||
-    addr.village ||
-    addr.suburb ||
-    addr.locality ||
-    addr.state_district ||
-    '';
-  const state = addr.state || '';
-  const displayName = typeof item.display_name === 'string' ? item.display_name : '';
-  const display = displayName || uniqueJoin([city, state]) || city;
-  const lon = typeof item.lon === 'string' ? parseFloat(item.lon) : NaN;
-  const lat = typeof item.lat === 'string' ? parseFloat(item.lat) : NaN;
+let placesSessionToken: string | null = null;
 
-  return {
-    id: String(item.place_id || item.osm_id || display),
-    label: displayName.split(',').slice(0, 2).join(',').trim() || display,
-    city: city || displayName.split(',')[0]?.trim() || display,
-    state: state || undefined,
-    display,
-    coordinates: Number.isFinite(lon) && Number.isFinite(lat) ? [lon, lat] : undefined,
-  };
+function getPlacesSessionToken() {
+  placesSessionToken ??=
+    Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+  return placesSessionToken;
 }
 
 /** Search city/area suggestions for manual location entry (India-focused). */
-export async function searchLocationSuggestions(query: string): Promise<LocationSuggestion[]> {
+export async function searchLocationSuggestions(
+  query: string,
+  near?: [number, number],
+  nearCity?: string
+): Promise<LocationSuggestion[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
 
   try {
-    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-      trimmed
-    )}&format=json&addressdetails=1&countrycodes=in&limit=6`;
-    const response = await fetch(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'GIGseva-Mobile-App' },
-    });
-    if (!response.ok) return [];
-
-    const data = (await response.json()) as Record<string, unknown>[];
-    return data.map(parseNominatimSearchResult).filter((item) => item.display);
+    const { data } = await api.get<{ id: string; label: string; display: string }[]>(
+      '/location/autocomplete',
+      {
+        params: {
+          q: trimmed,
+          sessionToken: getPlacesSessionToken(),
+          ...(near ? { lng: near[0], lat: near[1] } : {}),
+          ...(nearCity ? { city: nearCity } : {}),
+        },
+      }
+    );
+    return data.map(({ id, label, display }) => ({
+      id,
+      placeId: id,
+      label,
+      display,
+      city: label,
+    }));
   } catch {
     return [];
   }
+}
+
+/** Fill in city, state and coordinates for a suggestion before saving it. */
+export async function resolveLocationSuggestion(
+  suggestion: LocationSuggestion
+): Promise<LocationSuggestion> {
+  if (!suggestion.placeId) return suggestion;
+
+  const sessionToken = placesSessionToken ?? undefined;
+  placesSessionToken = null;
+  const { data } = await api.get<Omit<LocationSuggestion, 'label'>>(
+    `/location/places/${encodeURIComponent(suggestion.placeId)}`,
+    { params: { sessionToken } }
+  );
+
+  return {
+    id: suggestion.id,
+    label: suggestion.label,
+    display: (suggestion.display || data.display).replace(/,\s*India$/i, ''),
+    city: data.city || suggestion.city,
+    state: data.state || undefined,
+    coordinates: data.coordinates,
+  };
 }

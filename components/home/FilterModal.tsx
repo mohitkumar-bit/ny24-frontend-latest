@@ -51,7 +51,7 @@ interface FilterModalProps {
     minAge?: string;
     maxAge?: string;
     verifiedOnly?: boolean;
-  }) => void;
+  }, categoryLabel?: string) => void;
   initialFilters?: { 
     category?: string; 
     city?: string;
@@ -89,7 +89,9 @@ export const FilterModal = ({ isVisible, onClose, onApply, initialFilters, showL
       setShowAllCategories(false);
       return;
     }
+    setSelectedCategory(initialFilters?.category || '');
     fetchCategories();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isVisible]);
 
   const fetchCategories = async () => {
@@ -129,6 +131,7 @@ export const FilterModal = ({ isVisible, onClose, onApply, initialFilters, showL
   const handleApply = () => {
     const finalizedMinAge = finalizeAge(minAge);
     const finalizedMaxAge = finalizeAge(maxAge);
+    const category = categories.find((c) => c._id === selectedCategory);
     onApply({
       category: selectedCategory,
       city: city.trim(),
@@ -139,7 +142,7 @@ export const FilterModal = ({ isVisible, onClose, onApply, initialFilters, showL
       minAge: finalizedMinAge != null ? String(finalizedMinAge) : '',
       maxAge: finalizedMaxAge != null ? String(finalizedMaxAge) : '',
       verifiedOnly,
-    });
+    }, category ? phonetic(category.name) : '');
     onClose();
   };
 

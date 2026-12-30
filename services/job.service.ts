@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { api, postMultipart } from './api';
 import { appendImageToFormData } from './formDataUpload';
-import { categoryService } from './category.service';
+import { PAGE_SIZE, toPage, type Page } from '@/utils/pagination';
 
 export interface JobPost {
   _id: string;
@@ -38,45 +38,6 @@ export interface JobPost {
   };
   images?: string[];
 }
-
-const mergeJobs = (lists: JobPost[][]): JobPost[] => {
-  const byId = new Map<string, JobPost>();
-  for (const list of lists) {
-    for (const job of list) {
-      if (job?._id) byId.set(job._id, job);
-    }
-  }
-  return Array.from(byId.values());
-};
-
-const jobMatchesQuery = (
-  job: JobPost,
-  q: string,
-  matchedCategoryIds: Set<string>
-): boolean => {
-  const cats = Array.isArray(job.categories) ? job.categories : [];
-  const catIds = cats.map((c: any) => String(c?._id || c));
-  if (matchedCategoryIds.size > 0 && catIds.some((id) => matchedCategoryIds.has(id))) {
-    return true;
-  }
-
-  const catNames = cats.map((c: any) => c?.name || '').join(' ');
-  const loc = job.location || ({} as JobPost['location']);
-  const haystack = [
-    job.title,
-    job.description,
-    catNames,
-    loc.city,
-    loc.state,
-    loc.address,
-    typeof job.author === 'object' ? job.author?.name : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-
-  return haystack.includes(q);
-};
 
 export const jobService = {
   async uploadImage(uri: string) {
@@ -144,54 +105,13 @@ export const jobService = {
     return response.data;
   },
 
-  async getJobs(params?: any): Promise<JobPost[]> {
-    const response = await api.get('/job', { params });
-    return response.data;
-  },
-
-  /**
-   * Search jobs by text. Also matches category names and city client-side
-   * so "ele" finds Electrician posts even if API only searches title/description.
-   */
-  async searchJobs(params: Record<string, any> = {}): Promise<JobPost[]> {
-    const { search, ...filters } = params;
-    const query = typeof search === 'string' ? search.trim() : '';
-
-    if (!query) {
-      return this.getJobs(filters);
-    }
-
-    const q = query.toLowerCase();
-    let matchedCategoryIds = new Set<string>();
-
-    const requests: Promise<JobPost[]>[] = [
-      this.getJobs({ ...filters }).catch(() => []),
-      this.getJobs({ ...filters, search: query }).catch(() => []),
-    ];
-
-    if (!filters.category) {
-      try {
-        const categories = await categoryService.getCategories();
-        const matched = categories.filter((c) =>
-          c.name.toLowerCase().includes(q)
-        );
-        matchedCategoryIds = new Set(matched.map((c) => String(c._id)));
-        for (const cat of matched.slice(0, 5)) {
-          requests.push(this.getJobs({ ...filters, category: cat._id }).catch(() => []));
-        }
-      } catch {
-        /* ignore category lookup failures */
-      }
-    }
-
-    if (!filters.city) {
-      requests.push(this.getJobs({ ...filters, city: query }).catch(() => []));
-    }
-
-    const lists = await Promise.all(requests);
-    return mergeJobs(lists).filter((job) =>
-      jobMatchesQuery(job, q, matchedCategoryIds)
-    );
+  async getJobsPage(
+    params: Record<string, any> = {},
+    page = 1,
+    limit = PAGE_SIZE
+  ): Promise<Page<JobPost>> {
+    const response = await api.get('/job', { params: { ...params, page, limit }, timeout: 30000 });
+    return toPage<JobPost>(response.data, page, limit);
   },
 
   async getJobById(id: string): Promise<JobPost> {

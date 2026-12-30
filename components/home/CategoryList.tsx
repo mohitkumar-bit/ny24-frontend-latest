@@ -18,7 +18,7 @@ import { Skeleton } from '@/components/Skeleton';
 import { preventAndroidChipTextClip } from '@/utils/androidTextFix';
 
 interface CategoryListProps {
-  onSelectCategory: (id: string) => void;
+  onSelectCategory: (id: string, label: string) => void;
   activeCategoryId: string;
 }
 
@@ -137,6 +137,7 @@ export const CategoryList = ({ onSelectCategory, activeCategoryId }: CategoryLis
     <ScrollView
       ref={scrollViewRef}
       horizontal
+      keyboardShouldPersistTaps="handled"
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.container}
       onLayout={handleLayout}
@@ -160,7 +161,7 @@ export const CategoryList = ({ onSelectCategory, activeCategoryId }: CategoryLis
           ]}
           onPress={() => {
             pauseAutoScroll();
-            onSelectCategory(item._id);
+            onSelectCategory(item._id, item._id === 'all' ? '' : phonetic(item.name));
             scheduleResume();
           }}
         >

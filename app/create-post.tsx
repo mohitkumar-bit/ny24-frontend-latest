@@ -132,7 +132,7 @@ export default function CreatePostScreen() {
 
   React.useEffect(() => {
     if (formError) setFormError('');
-  }, [title, selectedCategories, location, description, minAge, maxAge]);
+  }, [photoUri, title, selectedCategories, location, description, minAge, maxAge]);
 
   React.useEffect(() => {
     fetchCategories();
@@ -215,6 +215,7 @@ export default function CreatePostScreen() {
     cleanDescription: string
   ) => {
     const missing: string[] = [];
+    if (!photoUri) missing.push(t('createPost.fields.photo'));
     if (!cleanTitle) missing.push(t('createPost.fields.title'));
     if (selectedCategories.length === 0) missing.push(t('createPost.fields.category'));
     if (selectedCategories.length > CATEGORY_MAX) {
@@ -240,14 +241,15 @@ export default function CreatePostScreen() {
     return '';
   };
 
-  const handlePublish = async (options?: { skipPhoto?: boolean }) => {
+  const handlePublish = async () => {
     if (loading) return;
 
     const cleanTitle = sanitizeLettersOnly(title.trim(), TITLE_MAX);
     const cleanDescription = sanitizeNoNumbers(description.trim(), DESCRIPTION_MAX);
     const error = getPublishError(cleanTitle, cleanDescription);
-    if (error) {
+    if (error || !photoUri) {
       setFormError(error);
+      if (!photoUri) scrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
     setFormError('');
@@ -255,24 +257,18 @@ export default function CreatePostScreen() {
     setLoading(true);
     let imageUrls: string[] = [];
     try {
-
-      if (photoUri && !options?.skipPhoto) {
-        setUploadingPhoto(true);
-        try {
-          const imageUrl = await jobService.uploadImage(photoUri);
-          imageUrls = [imageUrl];
-        } catch (uploadErr: any) {
-          setLoading(false);
-          setUploadingPhoto(false);
-          const serverMsg = uploadErr.response?.data?.message;
-          setFormError(
-            serverMsg ||
-              t('createPost.errors.photoUploadFailed')
-          );
-          return;
-        } finally {
-          setUploadingPhoto(false);
-        }
+      setUploadingPhoto(true);
+      try {
+        const imageUrl = await jobService.uploadImage(photoUri);
+        if (!imageUrl) throw new Error('Missing image URL');
+        imageUrls = [imageUrl];
+      } catch (uploadErr: any) {
+        setLoading(false);
+        const serverMsg = uploadErr.response?.data?.message;
+        setFormError(serverMsg || t('createPost.errors.photoUploadFailed'));
+        return;
+      } finally {
+        setUploadingPhoto(false);
       }
 
       const jobBody = {
@@ -384,7 +380,7 @@ export default function CreatePostScreen() {
             ) : (
               <View style={styles.uploadInner}>
                 <Ionicons name="image-outline" size={40} color="#FF9500" />
-                <Text style={styles.uploadTitle}>{t('createPost.addPhotoOptional')}</Text>
+                <Text style={styles.uploadTitle}>{t('createPost.addPhotoRequired')}</Text>
                 <Text style={styles.uploadSub}>{t('createPost.cameraOrGallery')}</Text>
               </View>
             )}
@@ -400,7 +396,7 @@ export default function CreatePostScreen() {
             <View style={styles.photoOptionsOverlay}>
               <View style={styles.photoOptionsSheet}>
                 <View style={styles.photoOptionsHeader}>
-                  <Text style={styles.photoOptionsTitle}>{t('createPost.addPhotoOptional')}</Text>
+                  <Text style={styles.photoOptionsTitle}>{t('createPost.addPhotoRequired')}</Text>
                   <TouchableOpacity
                     style={styles.photoOptionsCloseBtn}
                     onPress={() => setShowPhotoOptions(false)}

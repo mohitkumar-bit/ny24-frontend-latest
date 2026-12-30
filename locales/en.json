@@ -259,11 +259,11 @@
     "playbackFailedMessage": "Could not play this voice message.",
     "unableToOpen": "Unable to open this chat",
     "slotsFullTitle": "Chat slots are full",
-    "slotsFullMessage": "Chat slots are full. Try after 24 hours.",
+    "slotsFullMessage": "You have used all 3 free chats for this week. A slot frees up when one of your chats expires after 7 days.",
     "goBack": "Go Back",
     "slotTimerTitle": "Chat Slot Timer",
     "slotTimerPinned": "This chat is pinned and keeps its slot until you unpin it.",
-    "slotTimerInfo": "This chat uses one of your 3 free slots for 24 hours from when you opened it.\n\nTime remaining: {{timeLeft}}\n\nPin the chat to keep the slot after 24 hours.",
+    "slotTimerInfo": "This chat uses one of your 3 free weekly chats and will disappear 7 days after you opened it.\n\nTime remaining: {{timeLeft}}\n\nPin the chat to keep it after 7 days.",
     "signedInElsewhereTitle": "Signed In Elsewhere",
     "signedInElsewhereMessage": "This account was signed in on another device. Sign in again on this phone to continue.",
     "sessionExpiredTitle": "Session Expired",
@@ -421,6 +421,7 @@
   "time": {
     "expired": "Expired",
     "countdown": "{{hours}}h {{minutes}}m {{seconds}}s",
+    "countdownDays": "{{days}}d {{hours}}h",
     "ended": "Ended",
     "daysHoursLeft": "{{days}}d {{hours}}h left",
     "hoursMinutesLeft": "{{hours}}h {{minutes}}m left",
@@ -439,7 +440,7 @@
     "cannotCallSelf": "You cannot call yourself",
     "callRequestFailed": "Failed to send call request",
     "chatSlotsFullTitle": "Chat slots are full",
-    "chatSlotsFullMessage": "Chat slots are full. Try after 24 hours.",
+    "chatSlotsFullMessage": "You have used all 3 free chats for this week. A slot frees up when one of your chats expires after 7 days.",
     "saveFailed": "Could not save this post",
     "feature": "Feature",
     "perService": "/service",
@@ -464,7 +465,7 @@
     "cannotCallSelf": "You cannot call yourself",
     "callRequestFailed": "Failed to send call request",
     "chatSlotsFullTitle": "Chat slots are full",
-    "chatSlotsFullMessage": "Chat slots are full. Try after 24 hours.",
+    "chatSlotsFullMessage": "You have used all 3 free chats for this week. A slot frees up when one of your chats expires after 7 days.",
     "workerDetailsTitle": "Worker Details",
     "professionalProfile": "Professional Profile",
     "verified": "Verified",
@@ -643,7 +644,7 @@
   "createPost": {
     "title": "Create Post",
     "changePhoto": "Change photo",
-    "addPhotoOptional": "Add Photo (Optional)",
+    "addPhotoRequired": "Add Photo *",
     "cameraOrGallery": "Camera or Gallery",
     "takePhoto": "Take Photo",
     "chooseFromGallery": "Choose from Gallery",
@@ -680,6 +681,7 @@
     "locationFailed": "Location failed",
     "publishSuccess": "Post published successfully!",
     "fields": {
+      "photo": "Photo",
       "title": "Title",
       "category": "Category",
       "location": "Location",
@@ -692,7 +694,7 @@
       "maxCategories": "You can select up to {{max}} categories.",
       "noNumbers": "Title and description cannot contain numbers.",
       "minAge": "Age must be {{min}} or older.",
-      "photoUploadFailed": "Could not upload the photo. Remove it or try again.",
+      "photoUploadFailed": "Could not upload the photo. Choose another photo or try again.",
       "publishFailed": "Failed to publish post"
     }
   },
@@ -973,7 +975,7 @@
       },
       "createPost": {
         "title": "Post a job or service",
-        "body": "Tap the orange + button at the bottom right of the Home screen to post work you need done or a service you offer. Add a title, category, price, location and photos."
+        "body": "Tap the orange + button in the center of the bottom navigation to post work you need done or a service you offer. Add a title, category, price, location and photos."
       },
       "workerProfile": {
         "title": "Create your worker profile",

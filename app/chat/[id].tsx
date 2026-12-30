@@ -327,6 +327,10 @@ export default function ChatDetailScreen() {
       }
 
       const hours = Math.floor(diff / (1000 * 60 * 60));
+      if (hours >= 24) {
+        setTimeLeft(t('time.countdownDays', { days: Math.floor(hours / 24), hours: hours % 24 }));
+        return;
+      }
       const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
       const seconds = Math.floor((diff % (1000 * 60)) / 1000);
 
@@ -626,7 +630,14 @@ export default function ChatDetailScreen() {
         receiverId: (receiverId as string) || undefined,
         conversationId: activeConversationId || undefined,
         messageType: 'location',
-        location: { lat, lng, address: place.address },
+        location: {
+          lat,
+          lng,
+          address:
+            place.city && place.address && !place.address.includes(place.city)
+              ? `${place.address}, ${place.city}`
+              : place.address || place.city,
+        },
         replyToId: replyingTo?._id,
       });
       setReplyingTo(null);
